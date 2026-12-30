@@ -11,7 +11,9 @@ AI Switcher is a Linux desktop app for managing personal Codex and Claude accoun
 
 ### Install
 
-Download the x86-64 `.deb` from [AI Switcher releases](https://github.com/LiberVixer/AI-Switcher/releases) and install it on Linux Mint, Ubuntu or another compatible Debian-based distribution. The launcher appears as **AI Switcher**. Download updates from this repository.
+Download the x86-64 `.deb` from [AI Switcher releases](https://github.com/LiberVixer/AI-Switcher/releases) and install it on Linux Mint, Ubuntu or another compatible Debian-based distribution. The launcher appears as **AI Switcher**.
+
+Starting with 0.4.9, the desktop app checks this repository's latest stable release every 24 hours while running, including in the tray. It checks at startup if due. A newer package downloads automatically. Choose **Update**, authorize the installation in the system dialog, then select **Restart**. In **Settings → About**, you can check manually or turn off daily checks.
 
 The Linux fork uses the existing Codex Switcher account store in `~/.codex-switcher`. Exit the previous switcher before launching AI Switcher so the two apps do not operate on the same active account at the same time. Keep that directory private.
 
@@ -206,9 +208,32 @@ continuing interrupted chats are not available for Claude accounts.
 
 ## Antigravity (Beta)
 
-The **Antigravity** tab shows the limits of the account that is signed in to Google
-Antigravity and can warm it up. **Switching between Antigravity accounts is not
-available yet.** To use another account, switch in Antigravity itself.
+The **Antigravity** tab lists saved desktop profiles on Linux. **Add account**
+opens Antigravity for a new sign-in. After signing in, use **Save current account**
+to name and save the profile. Save the current account before leaving an unsaved
+session. Switching closes and restarts Antigravity and refreshes the quota.
+Save open work before switching.
+
+Use the remove button on a profile card, then click it again to confirm removal
+from AI Switcher. The active sign-in in Antigravity stays available.
+
+**Check all profile limits** uses standalone `agy usage` to read the saved
+profiles, with a pause between checks. If the desktop app is running and a
+profile switch is needed, AI Switcher closes it gracefully once and reopens it
+after restoring the original profile. Each card shows either its quota reading
+or the error for that profile. A failed quota reading does not stop the check.
+The scan sends no warm-up prompts. Save your work before starting.
+
+For the Antigravity tray submenu and FriendsHub, AI Switcher keeps the last
+verified five-hour summaries locally across restarts. A reading expires at its
+earliest reported five-hour reset or five hours after the check, whichever is
+earlier. A failed quota check or a newly saved version of a profile invalidates
+its old reading. Loading this cache never starts a profile scan.
+
+The bundled `ag-account` helper shares the standalone switcher's profile store
+and GNOME Keyring entries. It supports the Antigravity desktop in
+`~/Antigravity-x64`, on `PATH`, or at `/opt/antigravity/antigravity`. Set
+`AG_SWITCHER_APP` to an absolute path for another installation.
 
 Limits and warm-up go through `agy`, Google's own Antigravity CLI, which has to be
 [installed](https://antigravity.google/docs/getting-started). The app runs it
@@ -218,13 +243,20 @@ unmodified in its documented
 `agy` uses its existing sign-in and contacts Google. The app itself does not. It shows
 the account's email and limits from the output of `agy`.
 
-- **Limits** – the 5-hour and weekly limits of the Gemini models, and of the Claude
-  and GPT models inside Antigravity. Nothing is read until you select **Read usage**
-  in the Antigravity tab. After that the app reads them about every five minutes while the tab is open.
+- **Limits** – cards retain the last successful reading and reset times across restarts.
+  Refresh a profile manually, check all profiles, or switch to a profile to update it.
+  The weekly bar uses Gemini limits on this tab and Codex limits on the Codex tab.
+  Green shows the average remaining percentage. Blue and gray divide the used portion
+  by time elapsed and time left in the week ending at the nearest upcoming reset.
 - **Warm-up** – by hand, automatically after each 5-hour window, or at the times you
   set. It sends one short message to a Gemini model, and to a Claude or GPT model only
   if you choose that too. Nothing is sent when the window is already open or the weekly
   limit is used up. It needs a personal Google plan.
+- **Settings → Antigravity** provides separate controls for manual warm-up, automatic
+  warm-up, the schedule, and optional automatic switching at the Gemini limit.
+  Automatic switching uses another profile only when its available Gemini quota was
+  confirmed by a recent reading. To make a profile
+  eligible, select it and read its quota. The app allows five minutes between attempts.
 - **Right after a reset**, Antigravity can show an unused window as open for a while.
   Automatic warm-up then looks again every 15 minutes, for up to an hour.
 - **Tray** – the text next to the tray icon includes Gemini's limits (`AGY`) for up to ten minutes after each reading.
@@ -406,9 +438,13 @@ pnpm version:major
 # This prompts for a short release note and runs the version bump first.
 pnpm release patch
 
-# Prepare and push a release
+# Prepare and push a release tag
 pnpm release patch -- --push
 
 # For non-interactive use, pass the note explicitly.
 pnpm release patch -- --push --note "Fixed account switching issues"
 ```
+
+Attach the Linux package as `ai-switcher_VERSION_amd64.deb` to a stable GitHub
+release tagged `vVERSION` (for example, `v0.4.9`). The updater checks the SHA-256
+digest from GitHub and verifies the Debian package name, version and architecture.

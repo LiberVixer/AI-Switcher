@@ -52,7 +52,7 @@ export function CloseAppDialog({
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col mx-4 shadow-xl">
         <div className="p-5 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-            {t("Close running")} {appName} {t("processes?")}
+            {t("Close {0}", appName)}?
           </h2>
         </div>
         <div className="p-5 space-y-3 overflow-y-auto">
@@ -112,7 +112,7 @@ export function CloseAppDialog({
               <>
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
                   <input type="checkbox" checked={reopen.reopen} onChange={(event) => reopen.setReopen(event.target.checked)} disabled={busy} className="h-4 w-4 accent-orange-600" />
-                  {t("Reopen")} {desktopName} {t("after close")}
+                  {t("Reopen {0} after closing", desktopName)}
                 </label>
                 <label className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                   <input type="checkbox" checked={reopen.remember} onChange={(event) => reopen.setRemember(event.target.checked)} disabled={busy} className="h-4 w-4 accent-orange-600" />

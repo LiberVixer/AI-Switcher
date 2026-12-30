@@ -1,41 +1,86 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
-import type { AntigravityAuto, AntigravityQuota, AntigravityWarmup, ProviderProcessInfo } from "../types";
+import type { AntigravityAuto, AntigravityProfileAction, AntigravityProfiles, AntigravityProfileScan, AntigravityProfileScanProgress, AntigravityQuota, AntigravityWarmup, ProviderProcessInfo } from "../types";
 import {
-  allowQuotaReads,
+  markAntigravityUsageRead,
   describeAntigravityWarmup,
-  isQuotaDue,
+  nextAntigravityProfile,
   readTimedEmail,
-  readsQuotaAlone,
   writeTimedEmail,
 } from "../lib/antigravity";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
 import { useProviderTimedWarmup } from "./useProviderTimedWarmup";
 
-const CHECK_INTERVAL_MS = 30_000;
 const PROCESS_INTERVAL_MS = 5_000;
+const MANUAL_WARMUP = "ai-switcher-antigravity-manual-warmup";
+const AUTO_SWITCH = "ai-switcher-antigravity-auto-switch";
+const PROFILE_CHECK_INTERVAL = 15_000;
+const SWITCH_INTERVAL_MS = 60_000;
+const SWITCH_COOLDOWN_MS = 5 * SWITCH_INTERVAL_MS;
 
 const formatError = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/**
- * The account signed in to Antigravity, through Google's agy. It is kept while other
- * tabs are shown, so that a run and its result are not lost, but reads the usage only
- * while its own tab `isActive`.
- */
 export function useAntigravity(
   isActive: boolean,
   canCloseApp: boolean,
   showToast: (message: string, isError?: boolean) => void
 ) {
   const [isInstalled, setIsInstalled] = useState<boolean | null>(null);
-  const [quota, setQuota] = useState<AntigravityQuota | null>(null);
+  const [standaloneQuota, setStandaloneQuota] = useState<AntigravityQuota | null>(null);
   const [auto, setAuto] = useState<AntigravityAuto | null>(null);
   const [running, setRunning] = useState<"quota" | "warmup" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mayReadAlone, setMayReadAlone] = useState(readsQuotaAlone);
   const [processInfo, setProcessInfo] = useState<ProviderProcessInfo | null>(null);
   const isRunningRef = useRef(false);
-  const lastReadRef = useRef<{ at: number; failures: number } | null>(null);
+  const [profiles, setProfiles] = useState<AntigravityProfiles | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanStopping, setScanStopping] = useState(false);
+  const [scanProgress, setScanProgress] = useState<AntigravityProfileScanProgress | null>(null);
+  const [scanResult, setScanResult] = useState<AntigravityProfileScan | null>(null);
+  const [scanErrors, setScanErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [manualWarmup, setManualWarmup] = useState(() => localStorage.getItem(MANUAL_WARMUP) !== "off");
+  const [autoSwitch, setAutoSwitch] = useState(() => localStorage.getItem(AUTO_SWITCH) === "on");
+  const changingProfile = useRef(false);
+  const profileRequest = useRef(0);
+  const [scanReadings, setScanReadings] = useState<ReadonlyMap<string, AntigravityQuota>>(() => new Map());
+  const lastSwitchAttempt = useRef(0);
+  const supportsProfiles = isTauriRuntime() && /Linux/i.test(navigator.userAgent);
+
+  const profileReadings = new Map(Object.entries(profiles?.quota_readings ?? {}));
+  if (scanBusy) {
+    for (const [name, reading] of scanReadings) profileReadings.set(name, reading);
+  }
+  const activeProfile = profiles?.active[0];
+  const quota = activeProfile ? profileReadings.get(activeProfile) ?? null : standaloneQuota;
+
+  const refreshProfiles = useCallback(async () => {
+    if (changingProfile.current) return;
+    const request = ++profileRequest.current;
+    try {
+      const current = await invokeBackend<AntigravityProfiles>("antigravity_list_profiles");
+      if (request !== profileRequest.current) return;
+      setProfiles(current);
+      return current;
+    } catch (error) {
+      if (request === profileRequest.current) setProfileError(formatError(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    if ((!isActive && !autoSwitch) || !supportsProfiles) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshProfiles();
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, PROFILE_CHECK_INTERVAL);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [autoSwitch, isActive, refreshProfiles, supportsProfiles]);
 
   const checkInstalled = useCallback(
     () =>
@@ -59,55 +104,179 @@ export function useAntigravity(
     void changeAuto();
   }, [changeAuto, checkInstalled]);
 
-  const takeQuota = useCallback((read: AntigravityQuota) => {
-    setQuota(read);
-    lastReadRef.current = { at: read.read_at * 1000, failures: 0 };
+  const clearScanErrors = useCallback((names: string[]) => {
+    setScanErrors(previous => {
+      if (!names.some(name => previous.has(name))) return previous;
+      const next = new Map(previous);
+      for (const name of names) next.delete(name);
+      return next;
+    });
   }, []);
 
-  const run = useCallback(
-    async (kind: "regular" | "quota" | "warmup", warmup?: { email: string; withPartner: boolean }) => {
-      if (isRunningRef.current) return;
-      isRunningRef.current = true;
-      setRunning(kind === "warmup" ? kind : "quota");
+  const checkAllProfiles = useCallback(async () => {
+    if (changingProfile.current || isRunningRef.current) return;
+    changingProfile.current = true;
+    ++profileRequest.current;
+    setScanBusy(true);
+    setProfileBusy(true);
+    setProfileError(null);
+    setScanResult(null);
+    setScanProgress(null);
+    setScanErrors(new Map());
+    setError(null);
+    setScanReadings(new Map());
+    let unlisten: (() => void) | undefined;
+    try {
+      const { listen } = await import("@tauri-apps/api/event");
+      unlisten = await listen<AntigravityProfileScanProgress>("antigravity-profile-scan-progress", ({ payload }) => {
+        const { profile, reading, error } = payload;
+        if (reading) setScanReadings(previous => new Map(previous).set(profile, reading));
+        if (error) setScanErrors(previous => new Map(previous).set(profile, error));
+        setScanProgress(payload);
+      });
+      const result = await invokeBackend<AntigravityProfileScan>("antigravity_check_all_profiles");
+      setProfiles(result.profiles);
+      setScanResult(result);
+      setScanErrors(new Map(result.errors.map(({ profile, message }) => [profile, message])));
+      if (result.readings.length) markAntigravityUsageRead();
+    } catch (error) {
+      setProfileError(formatError(error));
+    } finally {
+      unlisten?.();
+      changingProfile.current = false;
+      lastSwitchAttempt.current = Date.now();
+      setScanBusy(false);
+      setScanStopping(false);
+      setProfileBusy(false);
+      void refreshProfiles();
+    }
+  }, [refreshProfiles]);
+
+  const stopProfileCheck = async () => {
+    setScanStopping(true);
+    try {
+      await invokeBackend("antigravity_stop_profile_check");
+    } catch (error) {
+      setProfileError(formatError(error));
+      setScanStopping(false);
+    }
+  };
+
+  const changeProfile = useCallback(async (action: AntigravityProfileAction) => {
+    if (changingProfile.current || isRunningRef.current) return false;
+    changingProfile.current = true;
+    ++profileRequest.current;
+    setProfileBusy(true);
+    setProfileError(null);
+    if (action.kind !== "remove") {
       setError(null);
-      const failures = lastReadRef.current?.failures ?? 0;
+      setStandaloneQuota(null);
+    }
+    try {
+      const current = await invokeBackend<AntigravityProfiles>("antigravity_change_profile", { action });
+      setProfiles(current);
+      if (current.quota_error) {
+        if (action.kind === "remove") setProfileError(current.quota_error);
+        else setError(current.quota_error);
+      }
+      if (action.kind === "remove") {
+        clearScanErrors([action.name]);
+        setScanResult(result => result && ({
+          ...result,
+          readings: result.readings.filter(reading => reading.profile !== action.name),
+          errors: result.errors.filter(error => error.profile !== action.name),
+        }));
+        showToast(t("Account removed."));
+        return true;
+      }
+      if (action.kind === "add") {
+        showToast(t("Sign in to Antigravity, then save the current account as a profile."));
+        return true;
+      }
+      if ((action.kind === "switch" || action.kind === "auto_switch") && !current.quota_error) {
+        clearScanErrors(current.active);
+        if (current.active.some(name => current.quota_readings?.[name])) markAntigravityUsageRead();
+      }
+      if (action.kind === "auto_switch") showToast(t("Antigravity switched to the next profile with available Gemini quota."));
+      return true;
+    } catch (error) {
+      setProfileError(formatError(error));
+      return false;
+    } finally {
+      changingProfile.current = false;
+      setProfileBusy(false);
+      if (action.kind === "add") void refreshProfiles();
+    }
+  }, [clearScanErrors, refreshProfiles, showToast]);
+
+  const run = useCallback(
+    async (kind: "quota" | "warmup", warmup?: { email: string; withPartner: boolean }) => {
+      if (isRunningRef.current || changingProfile.current) return;
+      isRunningRef.current = true;
+      setRunning(kind);
+      setError(null);
       try {
-        if (kind !== "warmup") {
-          takeQuota(
-            await invokeBackend<AntigravityQuota>("antigravity_read_quota", { isAsked: kind === "quota" })
-          );
+        if (kind === "quota") {
+          const read = await invokeBackend<AntigravityQuota>("antigravity_read_quota", { isAsked: true });
+          markAntigravityUsageRead();
+          if (supportsProfiles) {
+            const current = await refreshProfiles();
+            if (current?.active.length) {
+              clearScanErrors(current.active.filter(name => current.quota_readings?.[name]?.read_at === read.read_at));
+            } else if (current) {
+              setStandaloneQuota(read);
+            }
+          } else {
+            setStandaloneQuota(read);
+          }
         } else {
           const result = await invokeBackend<AntigravityWarmup>("antigravity_warmup", warmup);
-          takeQuota(result.quota);
           const { message, isProblem } = describeAntigravityWarmup(result, t);
           showToast(message, isProblem);
         }
       } catch (err) {
-        lastReadRef.current = { at: Date.now(), failures: failures + 1 };
         setError(formatError(err));
       } finally {
         isRunningRef.current = false;
         setRunning(null);
       }
     },
-    [showToast, takeQuota]
+    [clearScanErrors, refreshProfiles, showToast, supportsProfiles]
   );
 
   useEffect(() => {
-    if (!isActive || !isInstalled || !mayReadAlone) return;
-    const check = () => {
-      if (document.visibilityState === "visible" && isQuotaDue(lastReadRef.current, Date.now())) {
-        void run("regular");
+    if (!autoSwitch || !isInstalled || !supportsProfiles) return;
+    let active = true;
+    let checking = false;
+    const available = () => active && !changingProfile.current && !isRunningRef.current &&
+      Date.now() - lastSwitchAttempt.current >= SWITCH_COOLDOWN_MS;
+    const check = async () => {
+      if (checking || !available()) return;
+      checking = true;
+      try {
+        const before = await refreshProfiles();
+        const from = before?.active[0];
+        if (!available() || !from || !before?.desktop_available || before.recovery_pending) return;
+        // Automatic switching uses its own live readings and leaves the cards as last checked.
+        const live = await invokeBackend<AntigravityQuota>("antigravity_read_quota", { isAsked: false });
+        const current = await refreshProfiles();
+        if (!available() || current?.active[0] !== from || current.recovery_pending) return;
+        const seen = new Map(Object.entries(current.quota_readings ?? {}));
+        seen.set(from, live);
+        const next = nextAntigravityProfile(current.names, current.active, seen, Date.now() / 1000);
+        if (next) {
+          lastSwitchAttempt.current = Date.now();
+          void changeProfile({ kind: "auto_switch", name: next, from });
+        }
+      } catch {
+        // An unavailable live reading must not trigger an automatic switch.
+      } finally {
+        checking = false;
       }
     };
-    check();
-    const interval = window.setInterval(check, CHECK_INTERVAL_MS);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [isActive, isInstalled, mayReadAlone, run]);
+    const timerId = window.setInterval(() => void check(), SWITCH_INTERVAL_MS);
+    return () => { active = false; window.clearInterval(timerId); };
+  }, [autoSwitch, changeProfile, isInstalled, refreshProfiles, supportsProfiles]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -125,8 +294,7 @@ export function useAntigravity(
           ({ payload: { done } }) => {
             void changeAuto();
             // It failed: the reason comes with the settings
-            if (!done) return;
-            takeQuota(done.quota);
+            if (!done || changingProfile.current) return;
             const isSent = done.groups.some(
               ({ outcome }) => outcome !== "already_open" && outcome !== "skipped"
             );
@@ -142,17 +310,17 @@ export function useAntigravity(
       isGone = true;
       stops.forEach((stop) => stop());
     };
-  }, [changeAuto, showToast, takeQuota]);
+  }, [changeAuto, showToast]);
 
   const isAutoElsewhere = !!auto?.enabled && !!quota?.email && auto.email !== quota.email;
   const warmsPartner = !!quota?.email && auto?.partner_email === quota.email;
 
   const warmUpOnTime = useCallback(async () => {
+    if (changingProfile.current) return;
     const email = readTimedEmail();
     if (!email) return;
     try {
       const result = await invokeBackend<AntigravityWarmup>("antigravity_warmup_on_time", { email });
-      takeQuota(result.quota);
       if (result.groups.length === 0) {
         showToast(t("Timed Antigravity warm-up skipped: another account is signed in now"), true);
         return;
@@ -162,7 +330,7 @@ export function useAntigravity(
     } catch (err) {
       showToast(t("Timed Antigravity warm-up failed: {0}", formatError(err)), true);
     }
-  }, [showToast, takeQuota]);
+  }, [showToast]);
   const timer = useProviderTimedWarmup("antigravity", warmUpOnTime);
   const setTimerEnabled = (enabled: boolean) => {
     if (enabled && !quota?.email) {
@@ -201,14 +369,9 @@ export function useAntigravity(
     changeAuto,
     running,
     error,
-    mayReadAlone,
     isAutoElsewhere,
     warmsPartner,
-    readQuota: () => {
-      allowQuotaReads();
-      setMayReadAlone(true);
-      void run("quota");
-    },
+    readQuota: () => void run("quota"),
     warmUp: () => {
       if (quota?.email) void run("warmup", { email: quota.email, withPartner: warmsPartner });
     },
@@ -217,5 +380,29 @@ export function useAntigravity(
     timer: { ...timer, setEnabled: setTimerEnabled },
     processInfo,
     checkProcesses,
+    supportsProfiles,
+    profiles,
+    profileReadings,
+    profileError,
+    profileBusy,
+    refreshProfiles,
+    changeProfile,
+    checkAllProfiles,
+    stopProfileCheck,
+    scanBusy,
+    scanStopping,
+    scanProgress,
+    scanResult,
+    scanErrors,
+    manualWarmup,
+    autoSwitch,
+    setAutoSwitch: (enabled: boolean) => {
+      localStorage.setItem(AUTO_SWITCH, enabled ? "on" : "off");
+      setAutoSwitch(enabled);
+    },
+    setManualWarmup: (enabled: boolean) => {
+      localStorage.setItem(MANUAL_WARMUP, enabled ? "on" : "off");
+      setManualWarmup(enabled);
+    },
   };
 }

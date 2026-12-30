@@ -35,6 +35,7 @@ interface AccountListProps<T extends ListedAccount> {
   onSortChange: (sort: AccountSort) => void;
   /** The accounts have an expiry date to sort by. */
   hasExpiry?: boolean;
+  compact?: boolean;
   /**
    * Without a key of its own, the card of the active account stays in place and
    * shows the new account after a switch.
@@ -158,6 +159,7 @@ export function AccountList<T extends ListedAccount>({
   sort,
   onSortChange,
   hasExpiry = false,
+  compact = false,
   renderCard,
 }: AccountListProps<T>) {
   const normalizedQuery = searchQuery?.trim().toLowerCase() ?? "";
@@ -216,7 +218,7 @@ export function AccountList<T extends ListedAccount>({
   }
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? "space-y-2" : "space-y-4"}>
       {normalizedQuery && !isActiveVisible && visibleOtherAccounts.length === 0 && (
         <div className="rounded-2xl border border-dashed border-gray-300 px-6 py-12 text-center dark:border-gray-700">
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
@@ -276,7 +278,7 @@ export function AccountList<T extends ListedAccount>({
 
       {isActiveVisible && (
         <section>
-          <h2 className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">
+          <h2 className={`${compact ? "mb-1.5 text-xs" : "mb-4 text-sm"} font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider`}>
             {t("Active Account")}
           </h2>
           {renderCard(activeAccount)}
@@ -285,8 +287,8 @@ export function AccountList<T extends ListedAccount>({
 
       {visibleOtherAccounts.length > 0 && (
         <section>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+          <div className={`flex flex-wrap items-center justify-between ${compact ? "mb-1.5 gap-2" : "mb-4 gap-3"}`}>
+            <h2 className={`${compact ? "text-xs" : "text-sm"} font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider`}>
               {activeAccount ? t("Other Accounts") : t("Accounts")} ({
                 normalizedQuery
                   ? `${visibleOtherAccounts.length}${t(" of ")}${otherAccounts.length}`
@@ -304,7 +306,7 @@ export function AccountList<T extends ListedAccount>({
                   onChange={(e) =>
                     onSortChange(e.target.value as AccountSort)
                   }
-                  className="max-w-full appearance-none truncate font-sans text-xs sm:text-sm font-medium pl-3 pr-9 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800 text-gray-700 dark:text-gray-200 shadow-sm hover:border-gray-400 dark:hover:border-gray-600 hover:shadow focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-gray-600 focus:border-gray-400 dark:focus:border-gray-600 transition-all"
+                  className={`max-w-full appearance-none truncate font-sans text-xs font-medium pl-3 pr-9 ${compact ? "py-1 rounded-lg" : "py-2 rounded-xl sm:text-sm"} border border-gray-300 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800 text-gray-700 dark:text-gray-200 shadow-sm hover:border-gray-400 dark:hover:border-gray-600 hover:shadow focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-gray-600 focus:border-gray-400 dark:focus:border-gray-600 transition-all`}
                 >
                   <option value="deadline_asc">{t("Reset: earliest to latest")}</option>
                   <option value="deadline_desc">{t("Reset: latest to earliest")}</option>
@@ -339,7 +341,7 @@ export function AccountList<T extends ListedAccount>({
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className={compact ? "grid grid-cols-1 gap-2 min-[550px]:grid-cols-2 min-[780px]:grid-cols-3" : "grid grid-cols-1 md:grid-cols-2 gap-4"}>
             {visibleOtherAccounts.map((account) => (
               <Fragment key={account.id}>{renderCard(account)}</Fragment>
             ))}

@@ -146,6 +146,40 @@ export interface AntigravityQuota {
   windows: UsageWindow[];
 }
 
+export interface AntigravityProfiles {
+  names: string[];
+  metadata?: Record<string, { captured_at?: string | null; last_used?: string | null }>;
+  active: string[];
+  signed_in: boolean;
+  desktop_available: boolean;
+  recovery_pending: boolean;
+  quota_readings?: Record<string, AntigravityQuota>;
+  quota_error?: string;
+}
+
+export interface AntigravityProfileScanProgress {
+  profile: string;
+  current: number;
+  total: number;
+  reading?: AntigravityQuota;
+  error?: string;
+}
+
+export interface AntigravityProfileScan {
+  profiles: AntigravityProfiles;
+  readings: { profile: string; quota: AntigravityQuota }[];
+  errors: { profile: string; message: string }[];
+  cancelled: boolean;
+  problem: string | null;
+  restored: boolean;
+  desktop_reopen_failed: boolean;
+}
+
+export type AntigravityProfileAction =
+  | { kind: "switch" | "save" | "remove"; name: string }
+  | { kind: "auto_switch"; name: string; from: string }
+  | { kind: "add" };
+
 export interface AntigravityAuto {
   enabled: boolean;
   /** The only account whose Claude and GPT models inside Antigravity may be used. */

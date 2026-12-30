@@ -51,6 +51,22 @@ pub fn open_main_window(app: AppHandle) {
 
 pub fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(target_os = "linux")]
+        {
+            let handle = window.clone();
+            if window
+                .run_on_main_thread(move || {
+                    if let Ok(native) = handle.gtk_window() {
+                        crate::window_placement::hide_to_tray(&native);
+                    } else {
+                        let _ = handle.hide();
+                    }
+                })
+                .is_ok()
+            {
+                return;
+            }
+        }
         let _ = window.hide();
     }
     #[cfg(target_os = "macos")]
@@ -87,9 +103,55 @@ pub fn restore_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = tray.hide();
     }
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        #[cfg(target_os = "linux")]
+        {
+            let handle = window.clone();
+            if window
+                .run_on_main_thread(move || {
+                    if let Ok(native) = handle.gtk_window() {
+                        crate::window_placement::show_from_tray(&native);
+                    } else {
+                        show_main_window(&handle);
+                    }
+                })
+                .is_ok()
+            {
+                return;
+            }
+        }
+        show_main_window(&window);
+    }
+}
+
+fn show_main_window<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
+/// Toggle full screen for the main Switcher window.
+#[tauri::command]
+pub fn toggle_main_fullscreen(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("Main window is unavailable")?;
+    #[cfg(target_os = "linux")]
+    {
+        let handle = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Ok(native) = handle.gtk_window() {
+                    crate::window_placement::toggle_fullscreen(&native);
+                }
+            })
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let fullscreen = window.is_fullscreen().map_err(|error| error.to_string())?;
+        window
+            .set_fullscreen(!fullscreen)
+            .map_err(|error| error.to_string())
     }
 }
 

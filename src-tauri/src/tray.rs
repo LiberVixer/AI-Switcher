@@ -1,4 +1,6 @@
 mod native_menu;
+#[cfg(target_os = "linux")]
+mod antigravity_menu;
 
 use std::collections::HashMap;
 use std::sync::{
@@ -118,6 +120,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         menu: menu.clone(),
         display: Mutex::new(None),
     });
+    #[cfg(target_os = "linux")]
+    antigravity_menu::start(app, &menu)?;
 
     #[cfg(target_os = "linux")]
     let icon = app
@@ -481,6 +485,10 @@ fn append_dock_settings_menu<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>) -> 
 
 fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     let item_id = event.id().as_ref();
+    #[cfg(target_os = "linux")]
+    if antigravity_menu::handle(app, item_id) {
+        return;
+    }
 
     #[cfg(target_os = "macos")]
     if let Some(mode) = crate::app_menu::dock_display_mode_for_item(item_id) {

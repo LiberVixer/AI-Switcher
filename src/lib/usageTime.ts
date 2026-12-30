@@ -17,8 +17,9 @@ function remainingTime(seconds: number): string {
 export function resetCountdown(
   resetAt: number | null | undefined,
   now = Math.floor(Date.now() / 1000),
+  compact = false,
 ): string | null {
   if (!resetAt) return null;
   const diff = resetAt - now;
-  return diff <= 0 ? t("Resets now") : t("Resets in {0}", remainingTime(diff));
+  return diff <= 0 ? t("Resets now") : compact ? remainingTime(diff) : t("Resets in {0}", remainingTime(diff));
 }

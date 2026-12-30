@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 import type {
   AntigravityAuto,
+  AntigravityProfiles,
   AntigravityQuota,
   AccountInfo,
   AccountUsageStats,
@@ -16,7 +17,7 @@ import type {
 } from "./types";
 import { BetaBadge } from "./components/BetaBadge";
 import { PROVIDER_LABELS, PROVIDER_TABS, RUNNING_GUARD_PREFIX } from "./lib/providers";
-import { allowQuotaReads, antigravityUsage, readsQuotaAlone } from "./lib/antigravity";
+import { antigravityUsage, hasReadAntigravityUsage, markAntigravityUsageRead } from "./lib/antigravity";
 import { useClaudeAutoWarmup } from "./hooks/useClaudeAutoWarmup";
 import { PROVIDER_ACCOUNTS_CHANGED_EVENT } from "./hooks/useProviderAccounts";
 import { readCarryChats } from "./lib/claudeChats";
@@ -325,7 +326,6 @@ function TrayMenu() {
     [fetchProviderAccounts, loadProviderUsage]
   );
 
-  /** Runs Google's agy, so without a click only once the user has read the usage before. */
   const loadAntigravity = useCallback(async (isAsked: boolean) => {
     const request = ++antigravityLoadRef.current;
     // An older answer can come in after a newer one
@@ -337,12 +337,17 @@ function TrayMenu() {
       const auto = await invokeBackend<AntigravityAuto>("antigravity_auto");
       if (!isLatest()) return;
       setAntigravityAuto(auto);
-      if (!isAsked && (!isShown() || !readsQuotaAlone())) return;
-      if (isAsked) allowQuotaReads();
-      const quota = await invokeBackend<AntigravityQuota>("antigravity_read_quota", { isAsked });
+      let quota: AntigravityQuota | null = null;
+      if (isAsked) {
+        quota = await invokeBackend<AntigravityQuota>("antigravity_read_quota", { isAsked });
+        markAntigravityUsageRead();
+      } else if (isShown() && /Linux/i.test(navigator.userAgent)) {
+        const { active, quota_readings } = await invokeBackend<AntigravityProfiles>("antigravity_list_profiles");
+        quota = quota_readings?.[active[0]] ?? null;
+      }
       if (!isLatest()) return;
       setAntigravityQuota(quota);
-      setIsAntigravityCurrent(true);
+      setIsAntigravityCurrent(quota !== null);
       if (isShown()) setError(null);
     } catch (err) {
       if (isShown()) setError(formatError(err));
@@ -383,7 +388,7 @@ function TrayMenu() {
     const picks = tabPicksRef.current;
     const shownTab = activeTabRef.current;
     const tab = await invokeBackend<ProviderTab | null>("get_only_app_tab", {
-      usesAntigravity: readsQuotaAlone(),
+      usesAntigravity: hasReadAntigravityUsage(),
     }).catch(() => null);
     if (opening !== openingsRef.current) return;
     const isPicked = picks !== tabPicksRef.current;

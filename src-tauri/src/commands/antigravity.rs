@@ -1,8 +1,10 @@
 //! Tauri commands for the Antigravity tab
 
-use tauri::{AppHandle, Emitter};
+use tauri::{path::BaseDirectory, AppHandle, Emitter, Manager};
 
 use crate::providers::antigravity::auto::{self, AntigravityAuto};
+use crate::providers::antigravity::profiles::{self, Action, Profiles};
+use crate::providers::antigravity::profiles::scan::{self, Scan};
 use crate::providers::antigravity::{self, app, AntigravityQuota, AntigravityWarmup};
 use crate::providers::types::ProviderProcessInfo;
 
@@ -13,11 +15,50 @@ pub fn antigravity_is_installed() -> bool {
 }
 
 #[tauri::command]
+pub async fn antigravity_list_profiles(app: AppHandle) -> Result<Profiles, String> {
+    let helper = app.path().resolve("ag-account.py", BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    profiles::list(&helper).await.map(Profiles::with_saved_quotas).map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+pub async fn antigravity_change_profile(app: AppHandle, action: Action) -> Result<Profiles, String> {
+    let helper = app.path().resolve("ag-account.py", BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    let result = profiles::change(&helper, action).await;
+    refresh_title(&app);
+    result.map(Profiles::with_saved_quotas).map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+pub async fn antigravity_check_all_profiles(app: AppHandle) -> Result<Scan, String> {
+    let helper = app.path().resolve("ag-account.py", BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    let result = scan::check_all(&helper, |progress| {
+        let _ = app.emit("antigravity-profile-scan-progress", progress);
+        refresh_title(&app);
+    }).await;
+    refresh_title(&app);
+    result.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn antigravity_stop_profile_check() {
+    scan::cancel();
+}
+
+#[tauri::command]
 pub async fn antigravity_read_quota(
     app: AppHandle,
     is_asked: bool,
 ) -> Result<AntigravityQuota, String> {
-    let result = antigravity::read_quota(is_asked).await;
+    let result = if is_asked && cfg!(target_os = "linux") {
+        let helper = app.path().resolve("ag-account.py", BaseDirectory::Resource)
+            .map_err(|error| error.to_string())?;
+        profiles::read_quota(&helper).await
+    } else {
+        antigravity::read_quota(is_asked).await
+    };
     // Also after an error: nobody may be signed in any more.
     refresh_title(&app);
     result.map_err(|e| format!("{e:#}"))

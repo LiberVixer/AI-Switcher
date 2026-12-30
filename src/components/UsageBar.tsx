@@ -9,6 +9,8 @@ interface UsageBarProps {
   loading?: boolean;
   /** The account is of another provider than Codex. */
   isProvider?: boolean;
+  compact?: boolean;
+  savedReading?: boolean;
 }
 
 function formatExactResetTime(resetAt: number | null | undefined): string {
@@ -35,12 +37,16 @@ function RateLimitBar({
   usedPercent,
   windowMinutes,
   resetsAt,
+  compact,
+  savedReading,
 }: {
   label: string;
   explicitLabel?: string;
   usedPercent: number;
   windowMinutes?: number | null;
   resetsAt?: number | null;
+  compact?: boolean;
+  savedReading?: boolean;
 }) {
   // Calculate remaining percentage
   const remainingPercent = Math.max(0, 100 - usedPercent);
@@ -54,20 +60,24 @@ function RateLimitBar({
         : "bg-emerald-500";
 
   const windowLabel = formatWindowDuration(windowMinutes);
-  const resetLabel = resetCountdown(resetsAt);
+  const pastReset = savedReading && !!resetsAt && resetsAt * 1000 <= Date.now();
+  const resetLabel = pastReset ? null : resetCountdown(resetsAt);
   const exactResetLabel = formatExactResetTime(resetsAt);
+  const displayLabel = explicitLabel ?? (windowLabel ? t("{0} limit", windowLabel) : label);
 
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
-        <span className="max-w-[45%] shrink-0 [overflow-wrap:anywhere]">{explicitLabel ?? (windowLabel ? t("{0} limit", windowLabel) : label)}</span>
-        <span className="text-right text-balance">
-          <span className="inline-block">{t("{0}% left", remainingPercent.toFixed(0))}</span>
-          {resetLabel && <> · <span className="inline-block">{resetLabel}</span></>}
-          {resetLabel && exactResetLabel && <> <span className="inline-block">({exactResetLabel})</span></>}
+    <div className={compact ? "min-w-0" : "space-y-1"}>
+      <div className={`flex justify-between text-gray-500 dark:text-gray-400 ${compact ? "gap-1 text-[11px] leading-[14px]" : "gap-2 text-xs"}`}>
+        <span className={compact ? "min-w-0 truncate" : "max-w-[45%] shrink-0 [overflow-wrap:anywhere]"} title={compact ? displayLabel : undefined}>{displayLabel}</span>
+        <span className={compact ? "shrink-0 whitespace-nowrap text-right tabular-nums" : "text-right text-balance"}
+          title={compact ? [t("{0}% left", remainingPercent.toFixed(0)), resetLabel, exactResetLabel].filter(Boolean).join(" · ") : undefined}>
+          <span className="inline-block">{compact ? `${remainingPercent.toFixed(0)}%` : t("{0}% left", remainingPercent.toFixed(0))}</span>
+          {resetLabel && <> · <span className="inline-block">{compact ? resetCountdown(resetsAt, undefined, true) : resetLabel}</span></>}
+          {pastReset && <> · <span className="inline-block">{exactResetLabel}</span></>}
+          {!compact && resetLabel && exactResetLabel && <> <span className="inline-block">({exactResetLabel})</span></>}
         </span>
       </div>
-      <div className="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+      <div className={`${compact ? "h-[3px]" : "h-1.5"} bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden`}>
         <div
           className={`h-full transition-all duration-300 ${colorClass}`}
           style={{ width: `${Math.min(remainingPercent, 100)}%` }}
@@ -81,6 +91,8 @@ export function UsageBar({
   usage,
   loading,
   isProvider = false,
+  compact = false,
+  savedReading = false,
 }: UsageBarProps) {
   if (loading && !usage) {
     return (
@@ -128,16 +140,20 @@ export function UsageBar({
   }
 
   return (
-    <div className="space-y-2">
+    <div className={compact ? "grid gap-x-4 gap-y-0.5 @min-[36rem]:grid-cols-2" : "space-y-2"}>
       {multiWindows ? (
         multiWindows.map((win) => (
           <RateLimitBar
             key={win.id}
             label={win.label}
-            explicitLabel={t(win.label)}
+            explicitLabel={compact && win.window_minutes
+              ? t(win.label).replace(/\([^()]+\)$/, `(${formatWindowDuration(win.window_minutes)})`)
+              : t(win.label)}
             usedPercent={win.used_percent}
             windowMinutes={win.window_minutes}
             resetsAt={win.resets_at}
+            compact={compact}
+            savedReading={savedReading}
           />
         ))
       ) : (
@@ -148,6 +164,7 @@ export function UsageBar({
               usedPercent={usage.primary_used_percent!}
               windowMinutes={usage.primary_window_minutes}
               resetsAt={usage.primary_resets_at}
+              compact={compact}
             />
           )}
           {hasSecondary && (
@@ -156,6 +173,7 @@ export function UsageBar({
               usedPercent={usage.secondary_used_percent!}
               windowMinutes={usage.secondary_window_minutes}
               resetsAt={usage.secondary_resets_at}
+              compact={compact}
             />
           )}
         </>

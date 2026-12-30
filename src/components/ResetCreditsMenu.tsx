@@ -71,11 +71,13 @@ export function ResetCreditsMenu({
   automatic,
   resetCredits,
   unverified,
+  compact = false,
 }: {
   accountName: string | null;
   automatic?: AutomaticReset;
   resetCredits: AccountResetCredits | null;
   unverified: boolean;
+  compact?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState("");
@@ -106,6 +108,7 @@ export function ResetCreditsMenu({
   const countLabel = count === 1 ? t("1 reset") : t("{0} resets", count);
   const tone = getResetCreditsTone(nextExpiry);
   const setting = automatic?.enabled ? t("Auto-reset on") : t("Auto-reset off");
+  const triggerLabel = [count ? countLabel : t("Automatic reset settings"), nextExpiry && formatExpiryDetail(nextExpiry), automatic && setting].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -118,14 +121,17 @@ export function ResetCreditsMenu({
           setError("");
           setIsOpen(true);
         }}
-        className={`flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors ${count
+        className={`flex min-w-0 max-w-full items-center rounded-lg text-xs transition-colors ${compact ? "h-6 gap-0.5 px-1" : "gap-1.5 px-2 py-1"} ${count
           ? `border hover:brightness-95 ${tone.container} ${tone.text}`
           : `hover:bg-gray-100 dark:hover:bg-gray-800 ${automatic?.enabled
             ? "text-emerald-700 dark:text-emerald-300" : "text-gray-500 dark:text-gray-400"}`}`}
-        title={nextExpiry ? `${countLabel} · ${formatExpiryDetail(nextExpiry)}`
-          : count ? countLabel : t("Automatic reset settings")}
+        title={triggerLabel}
+        aria-label={compact ? triggerLabel : undefined}
       >
-        {count > 0 && (
+        {compact ? <>
+          <span aria-hidden="true">⟳</span>
+          {count > 0 && <span className="font-medium">{count}</span>}
+        </> : count > 0 && (
           <>
             <span className="shrink-0 font-medium">{countLabel}</span>
             {nextExpiry && (
@@ -135,12 +141,12 @@ export function ResetCreditsMenu({
             )}
           </>
         )}
-        {(!count || automatic?.enabled) && (
+        {!compact && (!count || automatic?.enabled) && (
           <span className="shrink-0">{count > 0 && "· "}{setting}</span>
         )}
-        <svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        {!compact && <svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" aria-hidden="true">
           <path d="m4.5 3 3 3-3 3" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-        </svg>
+        </svg>}
       </button>
 
       {isOpen && (

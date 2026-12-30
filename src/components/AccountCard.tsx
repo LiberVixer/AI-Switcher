@@ -1,4 +1,4 @@
-import { useCallback, useState, useRef, useEffect } from "react";
+import { useCallback, useState, useRef, useEffect, useId, type ReactNode } from "react";
 import { t } from "../i18n";
 import type { AccountResetCredits, AccountWithUsage } from "../types";
 import { invokeBackend } from "../lib/platform";
@@ -8,6 +8,7 @@ import { getResetCreditsDisplayCount, queueResetCreditsCheck } from "../lib/rese
 import { needsRelogin } from "../lib/usageError";
 import { MaskIcon } from "./MaskIcon";
 import { UsageBar } from "./UsageBar";
+import { Modal } from "./Modal";
 
 const RESET_CREDITS_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const USAGE_STATS_OPEN_STORAGE_KEY_PREFIX = "usage-stats-open:";
@@ -21,20 +22,29 @@ interface AccountCardProps {
   isCurrent?: boolean;
   appName?: string;
   /** Second line under the name. */
-  details?: string | null;
+  details?: ReactNode;
+  metadata?: ReactNode;
+  showPlan?: boolean;
+  /** Unix time reported by providers that return timestamped quota readings. */
+  usageReadAt?: number | null;
+  usagePlaceholder?: string;
   switchLabel?: string;
   needsSignIn?: boolean;
   onSwitch: () => void;
   onRelogin?: () => void;
-  onWarmup: () => Promise<void>;
-  onDelete: () => void;
-  onRefresh: () => Promise<unknown>;
-  onRename: (newName: string) => Promise<void>;
+  onWarmup?: () => void | Promise<void>;
+  onDelete?: () => void;
+  deleteArmed?: boolean;
+  deleteDisabled?: boolean;
+  onRefresh?: () => void | Promise<unknown>;
+  refreshDisabled?: boolean;
+  onRename?: (newName: string) => Promise<void>;
   switching?: boolean;
   switchDisabled?: boolean;
   /** The switch has to close the app first. */
   appRunning?: boolean;
   warmingUp?: boolean;
+  warmupDisabled?: boolean;
   masked?: boolean;
   onToggleMask?: () => void;
   automaticReset?: AutomaticReset;
@@ -43,6 +53,7 @@ interface AccountCardProps {
   autoWarmupManagedByAll?: boolean;
   autoWarmupLabel?: string;
   onToggleAutoWarmup?: () => void;
+  compact?: boolean;
 }
 
 function formatLastRefresh(date: Date | null): string {
@@ -118,18 +129,26 @@ export function AccountCard({
   isCurrent = account.is_active,
   appName = "Codex",
   details,
+  metadata,
+  showPlan = true,
+  usageReadAt,
+  usagePlaceholder,
   switchLabel = t("Switch"),
   needsSignIn = false,
   onSwitch,
   onRelogin,
   onWarmup,
   onDelete,
+  deleteArmed = false,
+  deleteDisabled = false,
   onRefresh,
+  refreshDisabled,
   onRename,
   switching,
   switchDisabled,
   appRunning = false,
   warmingUp,
+  warmupDisabled,
   masked = false,
   onToggleMask,
   automaticReset,
@@ -138,6 +157,7 @@ export function AccountCard({
   autoWarmupManagedByAll = false,
   autoWarmupLabel,
   onToggleAutoWarmup,
+  compact = false,
 }: AccountCardProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(
@@ -150,6 +170,7 @@ export function AccountCard({
   const [resetCreditsFailures, setResetCreditsFailures] = useState(0);
   const [resetCreditsLoading, setResetCreditsLoading] = useState(false);
   const [statsOpen, setStatsOpen] = useState<boolean>(() => {
+    if (compact) return false;
     if (typeof window === "undefined") return account.is_active;
     try {
       const stored = window.localStorage.getItem(
@@ -163,12 +184,17 @@ export function AccountCard({
   });
   const inputRef = useRef<HTMLInputElement>(null);
   const resetRequestSeq = useRef(0);
+  const statsTitle = useId();
+  const metadataTitle = useId();
+  const [metadataOpen, setMetadataOpen] = useState(false);
+  const actionsPadding = compact ? "h-7 px-1.5 text-xs" : "px-3 py-2 text-sm";
+  const primaryPadding = compact ? "min-w-0 px-1.5 py-1 text-xs" : "px-2 py-2 text-sm sm:px-4";
 
   const toggleStatsOpen = () => {
     setStatsOpen((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem(
+        if (!compact) window.localStorage.setItem(
           `${USAGE_STATS_OPEN_STORAGE_KEY_PREFIX}${account.id}`,
           next ? "1" : "0"
         );
@@ -195,7 +221,7 @@ export function AccountCard({
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await onRefresh();
+      await onRefresh?.();
       void loadResetCredits();
     } finally {
       setIsRefreshing(false);
@@ -206,7 +232,7 @@ export function AccountCard({
     const trimmed = editName.trim();
     if (trimmed && trimmed !== account.name) {
       try {
-        await onRename(trimmed);
+        await onRename?.(trimmed);
       } catch {
         setEditName(account.name);
       }
@@ -256,6 +282,7 @@ export function AccountCard({
       automatic={automaticReset}
       resetCredits={resetCredits}
       unverified={resetCreditsError}
+      compact={compact}
     />
   );
   const lastReset = automaticReset?.last;
@@ -263,7 +290,7 @@ export function AccountCard({
   useEffect(() => {
     if (lastReset?.outcome !== "reset" || previousReset.current === lastReset.at) return;
     previousReset.current = lastReset.at;
-    void onRefresh().catch(() => {});
+    void Promise.resolve(onRefresh?.()).catch(() => {});
   }, [lastReset?.at, lastReset?.outcome, onRefresh]);
 
   const loadResetCredits = useCallback(async () => {
@@ -326,7 +353,7 @@ export function AccountCard({
 
   return (
     <div
-      className={`@container relative rounded-xl border p-3 sm:p-5 transition-all duration-200 ${
+      className={`@container relative rounded-xl border transition-all duration-200 ${compact ? "flex h-full flex-col p-2" : "p-3 sm:p-5"} ${
         isCurrent
           ? "bg-white dark:bg-gray-900 border-emerald-400 shadow-sm"
           : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
@@ -334,8 +361,8 @@ export function AccountCard({
     >
       {/* Keep the name and email together. Use the card width, since a
           two-column desktop can have less room per card than a phone. */}
-      <div className="mb-3 min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div className={compact ? "mb-1.5 min-w-0" : "mb-3 min-w-0"}>
+        <div className={`flex min-w-0 flex-wrap items-center gap-x-2 ${compact ? "gap-y-0" : "gap-y-1"}`}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {isCurrent && (
               <span className="flex h-2 w-2 shrink-0">
@@ -354,29 +381,29 @@ export function AccountCard({
               />
             ) : (
               <h3
-                className="min-w-0 flex-1 truncate cursor-pointer font-semibold text-gray-900 hover:text-gray-600 dark:text-gray-100 dark:hover:text-gray-300"
+                className={`min-w-0 flex-1 truncate font-semibold text-gray-900 dark:text-gray-100 ${compact ? "text-sm" : ""} ${onRename && !masked ? "cursor-pointer hover:text-gray-600 dark:hover:text-gray-300" : ""}`}
                 onClick={() => {
-                  if (masked) return;
+                  if (masked || !onRename) return;
                   setEditName(account.name);
                   setIsEditing(true);
                 }}
-                title={masked ? undefined : `${account.name} — ${t("click to rename")}`}
+                title={masked ? undefined : onRename ? `${account.name} — ${t("click to rename")}` : account.name}
               >
                 <BlurredText blur={masked}>{account.name}</BlurredText>
               </h3>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2">
+          <div className={`flex shrink-0 items-center justify-end ${compact ? "gap-0.5" : "gap-2"}`}>
             {/* Refresh */}
-            <button
+            {onRefresh && <button
               onClick={handleRefresh}
-              disabled={isRefreshing}
+              disabled={isRefreshing || refreshDisabled}
               className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors disabled:opacity-50"
               title={t("Refresh usage")}
             >
-              <span className={`inline-block h-4 w-4 text-base leading-none ${isRefreshing ? "animate-spin" : ""}`}>↻</span>
-            </button>
+              <span className={`inline-block h-4 w-4 text-base leading-none ${isRefreshing || account.usageLoading ? "animate-spin" : ""}`}>↻</span>
+            </button>}
             {/* Eye toggle */}
             {onToggleMask && (
               <button
@@ -388,25 +415,39 @@ export function AccountCard({
               </button>
             )}
             {/* Plan badge */}
-            <span
-              className={`px-2.5 py-1 text-xs font-medium rounded-full border ${planColorClass}`}
+            {showPlan && <span
+              className={`${compact ? "px-1.5 text-[11px]" : "px-2.5 py-1 text-xs"} font-medium rounded-full border ${planColorClass}`}
             >
               {planDisplay}
-            </span>
+            </span>}
+            {compact && resetMenu}
+            {compact && metadata && <button type="button" onClick={() => setMetadataOpen(true)} aria-haspopup="dialog"
+              className="p-1 text-gray-400 transition-colors hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+              title={t("Account details")} aria-label={t("Account details")}>
+              <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 7.5v3.5M8 5v.5" strokeLinecap="round" />
+              </svg>
+            </button>}
           </div>
 
-          {resetMenu && (
+          {!compact && resetMenu && (
             <div className="order-last flex min-w-0 max-w-full basis-full justify-end @min-[32rem]:order-none @min-[32rem]:max-w-1/2 @min-[32rem]:basis-auto">
               {resetMenu}
             </div>
           )}
-          {account.email && (
-            <p className="min-w-0 basis-full truncate text-sm text-gray-500 dark:text-gray-400">
+          {account.email && (!compact || account.email !== account.name) && (
+            <p className={`min-w-0 basis-full truncate ${compact ? "text-xs" : "text-sm"} text-gray-500 dark:text-gray-400`} title={masked ? undefined : account.email}>
               <BlurredText blur={masked}>{account.email}</BlurredText>
             </p>
           )}
         </div>
-        {details && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{details}</p>}
+        {(details || (!compact && metadata)) && (
+          <div className="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+            {!compact && metadata}
+            {details}
+          </div>
+        )}
         {resetCreditsError && (
           <button
             type="button"
@@ -433,19 +474,23 @@ export function AccountCard({
           </button>
         </div>
       ) : (
-        <div className="mb-3">
-          <UsageBar
+        <div className={compact ? "mb-1.5" : "mb-3"}>
+          {usagePlaceholder && !account.usage && !account.usageLoading ? (
+            <p className="py-1 text-xs italic text-gray-500 dark:text-gray-400">{usagePlaceholder}</p>
+          ) : <UsageBar
             usage={account.usage}
             loading={isRefreshing || account.usageLoading}
             isProvider={!account.auth_mode}
-          />
+            compact={compact}
+            savedReading={appName === "Antigravity"}
+          />}
         </div>
       )}
 
       {/* Last refresh time */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-3">
+      <div className={`flex flex-wrap items-center justify-between ${compact ? "mb-1 gap-x-1 text-[11px]" : "mb-3 gap-2 text-xs"}`}>
         <div className="text-gray-500 dark:text-gray-400">
-          {t("Last updated: {0}", formatLastRefresh(lastRefresh))}
+          {t("Last updated: {0}", formatLastRefresh(usageReadAt === undefined ? lastRefresh : usageReadAt === null ? null : new Date(usageReadAt * 1000)))}
         </div>
         {showSubscriptionStatus && (
           <div className={`text-right ${subscriptionStatus.className}`}>
@@ -455,11 +500,11 @@ export function AccountCard({
       </div>
 
       {/* Actions */}
-      <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3 max-[380px]:[&>button]:px-2">
+      <div className={compact ? "mt-auto flex flex-wrap items-stretch gap-1 pt-1.5" : "flex flex-wrap gap-1.5 sm:gap-2 mt-3 max-[380px]:[&>button]:px-2"}>
         {account.is_active ? (
           <button
             disabled
-            className="flex-1 whitespace-nowrap px-2 sm:px-4 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-700 cursor-default"
+            className={`${primaryPadding} flex-1 whitespace-nowrap font-medium rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-700 cursor-default`}
           >
             {t("✓ Active")}
           </button>
@@ -467,7 +512,7 @@ export function AccountCard({
           <button
             onClick={onSwitch}
             disabled={switching || switchDisabled || needsSignIn}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`${primaryPadding} flex-1 flex items-center justify-center gap-1.5 font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               appRunning
                 ? "bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-800 dark:text-blue-300"
                 : "bg-gray-900 hover:bg-gray-800 dark:bg-gray-100 dark:hover:bg-gray-200 text-white dark:text-gray-900"
@@ -476,11 +521,11 @@ export function AccountCard({
               needsSignIn
                 ? t("Sign in to this account once in {0}, then it can be switched to", appName)
                 : appRunning
-                  ? `${t("Close running")} ${appName} ${t("processes and switch account")}`
+                  ? t("Close and switch account")
                   : undefined
             }
           >
-            {appRunning && !switching && (
+            {appRunning && !switching && !compact && (
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18.1A2 2 0 003.5 21h17a2 2 0 001.7-2.9L13.7 3.9a2 2 0 00-3.4 0Z" />
               </svg>
@@ -488,12 +533,12 @@ export function AccountCard({
             {switching ? t("Switching...") : needsSignIn ? t("Sign-in needed") : switchLabel}
           </button>
         )}
-        <button
+        {onWarmup && <button
           onClick={() => {
             void onWarmup();
           }}
-          disabled={warmingUp}
-          className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+          disabled={warmingUp || warmupDisabled}
+          className={`${actionsPadding} rounded-lg transition-colors disabled:opacity-50 ${
             warmingUp
               ? "bg-amber-100 dark:bg-amber-900/30 text-amber-500 dark:text-amber-300"
               : "bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-300"
@@ -501,14 +546,14 @@ export function AccountCard({
           title={warmingUp ? t("Sending warm-up request...") : t("Send minimal warm-up request")}
         >
           ⚡
-        </button>
+        </button>}
         {onToggleAutoWarmup && (
           <button
             onClick={onToggleAutoWarmup}
             aria-pressed={autoWarmupEnabled}
             aria-label={t("Auto warm-up, {0}", warmupStatus)}
             disabled={autoWarmupManagedByAll || autoWarmupSaving}
-            className={`px-2 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+            className={`${compact ? "h-7 px-1.5" : "px-2 py-2"} text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
               autoWarmupEnabled
                 ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300"
                 : "bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
@@ -521,17 +566,17 @@ export function AccountCard({
                 : t("Enable auto warm-up for this account")
             }
           >
-            <span className="flex items-center gap-1">
+            {compact ? <span aria-hidden="true">♻</span> : <span className="flex items-center gap-1">
               <span className="@min-[24rem]:hidden">{t("Auto")}</span>
               <span className="hidden @min-[24rem]:inline">{t("Auto warm-up")}</span>
               <span>{warmupStatus}</span>
-            </span>
+            </span>}
           </button>
         )}
         {account.auth_mode && (
           <button
             onClick={toggleStatsOpen}
-            className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+            className={`${actionsPadding} rounded-lg transition-colors ${
               statsOpen
                 ? "bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300"
                 : "bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
@@ -551,16 +596,41 @@ export function AccountCard({
             </svg>
           </button>
         )}
-        <button
+        {onDelete && <button
           onClick={onDelete}
-          className="px-3 py-2 text-sm rounded-lg bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-300 transition-colors"
+          disabled={deleteDisabled}
+          className={`${actionsPadding} rounded-lg transition-colors disabled:opacity-50 ${deleteArmed
+            ? "bg-red-600 text-white hover:bg-red-700" : "bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-300"}`}
           title={t("Remove account")}
         >
           ✕
-        </button>
+        </button>}
       </div>
 
-      {account.auth_mode && (
+      {compact && metadata && metadataOpen && (
+        <Modal labelledBy={metadataTitle} onCancel={() => setMetadataOpen(false)}>
+          <div className="space-y-3 p-4 text-sm">
+            <h2 id={metadataTitle} className="font-semibold">{t("Account details")}</h2>
+            <p className="break-all font-medium"><BlurredText blur={masked}>{account.name}</BlurredText></p>
+            <div className="space-y-1 text-gray-600 dark:text-gray-300">{metadata}</div>
+            <div className="flex justify-end">
+              <button type="button" className="rounded-lg bg-gray-100 px-3 py-1.5 dark:bg-gray-800" onClick={() => setMetadataOpen(false)}>{t("Done")}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {account.auth_mode && compact && statsOpen && (
+        <Modal labelledBy={statsTitle} wide onCancel={() => setStatsOpen(false)}>
+          <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id={statsTitle} className="font-semibold">{t("Activity insights")}</h2>
+              <button type="button" className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm dark:bg-gray-800" onClick={() => setStatsOpen(false)}>{t("Done")}</button>
+            </div>
+            <AccountUsageStats accountId={account.id} enabled={account.auth_mode === "chat_g_p_t"} open usage={account.usage} usageLoading={account.usageLoading} />
+          </div>
+        </Modal>
+      )}
+      {account.auth_mode && !compact && (
         <AccountUsageStats
           accountId={account.id}
           enabled={account.auth_mode === "chat_g_p_t"}

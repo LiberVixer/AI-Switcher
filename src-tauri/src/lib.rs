@@ -14,6 +14,9 @@ pub mod providers;
 pub mod tray;
 pub mod types;
 pub mod web;
+mod updates;
+#[cfg(target_os = "linux")]
+mod window_placement;
 
 use commands::{
     ack_close_behavior_prompt, add_account_from_file, antigravity_auto,
@@ -33,11 +36,15 @@ use commands::{
     rename_account, report_usage, resume_codex_session_recovery, set_dock_display_mode,
     set_masked_account_ids, start_login, switch_account, warmup_account, warmup_all_accounts,
 };
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    let saved_placement = window_placement::Placement::load();
+    #[cfg(target_os = "linux")]
+    let mut show_after_restore = false;
     #[cfg(desktop)]
     {
         #[derive(serde::Deserialize)]
@@ -64,17 +71,44 @@ pub fn run() {
             .find(|window| window.label == "main")
         {
             main.title = title;
-            if start_minimized {
+            #[cfg(target_os = "linux")]
+            let restoring = saved_placement.is_some();
+            #[cfg(not(target_os = "linux"))]
+            let restoring = false;
+            #[cfg(target_os = "linux")]
+            {
+                show_after_restore = restoring && main.visible && !start_minimized;
+            }
+            if start_minimized || restoring {
                 main.visible = false;
                 main.focus = false;
             }
         }
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = if gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE).is_ok() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            commands::restore_main_window(app);
+        }))
+    } else {
+        builder
+    };
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .setup(|app| {
+        .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(native) = window.gtk_window() {
+                    window_placement::setup(&native, saved_placement);
+                }
+                if show_after_restore {
+                    window.show()?;
+                    let _ = window.set_focus();
+                }
+            }
             #[cfg(desktop)]
             {
                 if let Err(error) = app.handle().plugin(tauri_plugin_autostart::init(
@@ -88,6 +122,12 @@ pub fn run() {
                 }
                 app_menu::setup(app.handle())?;
                 tray::setup(app.handle())?;
+                #[cfg(target_os = "linux")]
+                if let Ok(helper) = app.path().resolve("ag-account.py", tauri::path::BaseDirectory::Resource) {
+                    if let Err(error) = providers::antigravity::profiles::companion::start(helper) {
+                        eprintln!("Antigravity desktop integration unavailable: {error}");
+                    }
+                }
                 tauri::async_runtime::spawn(auto_warmup::run_scheduler(Some(app.handle().clone())));
                 providers::claude::auto::spawn_scheduler(app.handle().clone());
                 providers::antigravity::auto::spawn_scheduler(app.handle().clone());
@@ -116,7 +156,10 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            updates::check_app_update,
+            updates::install_app_update,
             commands::get_display_settings,
+            commands::toggle_main_fullscreen,
             commands::set_start_minimized,
             commands::set_launch_at_login,
             commands::set_tray_display_mode,
@@ -178,6 +221,10 @@ pub fn run() {
             ack_close_behavior_prompt,
             // Antigravity
             antigravity_auto,
+            commands::antigravity_list_profiles,
+            commands::antigravity_change_profile,
+            commands::antigravity_check_all_profiles,
+            commands::antigravity_stop_profile_check,
             antigravity_check_processes,
             antigravity_close_app,
             antigravity_is_installed,
@@ -206,6 +253,14 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            #[cfg(target_os = "linux")]
+            if let tauri::RunEvent::ExitRequested { api, .. } = &_event {
+                if providers::antigravity::profiles::scan::is_running() {
+                    api.prevent_exit();
+                    providers::antigravity::profiles::scan::cancel();
+                    commands::restore_main_window(_app);
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 commands::restore_main_window(_app);

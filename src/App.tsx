@@ -5,6 +5,8 @@ import { switchNeedsLogin, retryRenewedSwitch, type PendingSwitch } from "./lib/
 import { useQuotaAutoSwitch } from "./hooks/useQuotaAutoSwitch";
 import { AUTO_SWITCH_STORAGE_KEY, readAutoSwitchEnabled, runAutomaticDesktopSwitch } from "./lib/quotaAutoSwitch";
 import { useAccounts } from "./hooks/useAccounts";
+import { useAppUpdates } from "./hooks/useAppUpdates";
+import { AppUpdates } from "./components/AppUpdates";
 import { useProviderAccounts } from "./hooks/useProviderAccounts";
 import { useAntigravity } from "./hooks/useAntigravity";
 import { useClaudeAutoWarmup } from "./hooks/useClaudeAutoWarmup";
@@ -17,7 +19,7 @@ import { BackupDialog, type BackupAction } from "./components/BackupDialog";
 import { AccountRecovery } from "./components/AccountRecovery";
 import { SessionRecoveryPanel } from "./components/SessionRecoveryPanel";
 import { SettingsModal } from "./components/SettingsModal";
-import { readsQuotaAlone } from "./lib/antigravity";
+import { hasReadAntigravityUsage } from "./lib/antigravity";
 import { selectTrayTab } from "./lib/trayTitle";
 import { PROVIDER_LABELS, PROVIDER_TABS } from "./lib/providers";
 import { CLAUDE_REOPEN_STORAGE_KEY, desktopReopenArgs, finishForceClose } from "./lib/desktopReopen";
@@ -26,11 +28,14 @@ import { useForceCloseCodexProcesses } from "./hooks/useForceCloseCodexProcesses
 import { AccountList, type AccountSort } from "./components/AccountList";
 import { AccountCard, AddAccountModal, WindowResizeBorders } from "./components";
 import { AntigravityTab } from "./components/AntigravityTab";
+import { AntigravityProfiles } from "./components/AntigravityProfiles";
 import { BetaBadge } from "./components/BetaBadge";
 import { CloseAppDialog } from "./components/CloseAppDialog";
 import { MaskIcon } from "./components/MaskIcon";
 import { ProviderTabView } from "./components/ProviderTabView";
 import { WarmupActions } from "./components/WarmupActions";
+import { WeeklyQuotaBar } from "./components/WeeklyQuotaBar";
+import { codexWeeklyReading } from "./lib/weeklyQuota";
 import type { AccountInfo, CodexProcessInfo, DockDisplayMode, ExternalProvider, ProviderTab, ProviderWarmupSummary, UsageInfo, WarmupOutcome } from "./types";
 import {
   exportFullBackupFile,
@@ -133,7 +138,7 @@ function App() {
   const activeProvider = pickedTab ?? onlyAppTab ?? "codex";
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    void invokeBackend<ProviderTab | null>("get_only_app_tab", { usesAntigravity: readsQuotaAlone() })
+    void invokeBackend<ProviderTab | null>("get_only_app_tab", { usesAntigravity: hasReadAntigravityUsage() })
       .then(setOnlyAppTab)
       .catch(() => {});
   }, []);
@@ -215,6 +220,18 @@ function App() {
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isLinux || !isTauriRuntime()) return;
+    const toggleFullscreen = (event: KeyboardEvent) => {
+      if (event.key !== "F11") return;
+      event.preventDefault();
+      if (!event.repeat) void invokeBackend("toggle_main_fullscreen").catch(console.error);
+    };
+    window.addEventListener("keydown", toggleFullscreen);
+    return () => window.removeEventListener("keydown", toggleFullscreen);
+  }, []);
+
   const [autoResumeSessions, setAutoResumeSessions] = useState(() => readAutoResumeSessions());
   const [recoveryState, setRecoveryState] = useState<RecoveryState | null>(null);
   const [autoSwitchEnabled, setAutoSwitchEnabled] = useState(readAutoSwitchEnabled);
@@ -259,10 +276,10 @@ function App() {
 
   useEffect(() => {
     // An empty list may still be loading
-    if (listedCount > 0 && !isAccountSearchEnabled && searchQuery) {
+    if (!isAntigravity && listedCount > 0 && !isAccountSearchEnabled && searchQuery) {
       changeListState({ searchQuery: "" });
     }
-  }, [changeListState, isAccountSearchEnabled, listedCount, searchQuery]);
+  }, [changeListState, isAccountSearchEnabled, isAntigravity, listedCount, searchQuery]);
 
   const handleTitlebarDrag = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -435,16 +452,25 @@ function App() {
     }
   };
 
-  const handleDelete = async (accountId: string) => {
-    if (deleteConfirmId !== accountId) {
-      setDeleteConfirmId(accountId);
-      setTimeout(() => setDeleteConfirmId(null), 3000);
-      return;
+  const confirmAccountRemoval = (accountId: string) => {
+    if (deleteConfirmId === accountId) {
+      setDeleteConfirmId(null);
+      return true;
     }
+    setDeleteConfirmId(accountId);
+    return false;
+  };
 
+  useEffect(() => {
+    if (!deleteConfirmId) return;
+    const timer = window.setTimeout(() => setDeleteConfirmId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [deleteConfirmId]);
+
+  const handleDelete = async (accountId: string) => {
+    if (!confirmAccountRemoval(accountId)) return;
     try {
       await deleteAccount(accountId);
-      setDeleteConfirmId(null);
     } catch (err) {
       console.error("Failed to delete account:", err);
     }
@@ -470,8 +496,8 @@ function App() {
 
   const formatWarmupError = useCallback((err: unknown) => {
     if (!err) return t("Unknown error");
-    if (err instanceof Error && err.message) return err.message;
-    if (typeof err === "string") return err;
+    if (err instanceof Error && err.message) return t(err.message);
+    if (typeof err === "string") return t(err);
     try {
       return JSON.stringify(err);
     } catch {
@@ -918,6 +944,12 @@ function App() {
   }, [activeExternalProvider, refreshProviderAccount, showWarmupToast]);
   const claudeTimer = useProviderTimedWarmup("claude", warmUpClaudeOnTime);
   const antigravity = useAntigravity(isAntigravity, !isLinux, showWarmupToast);
+  const updates = useAppUpdates();
+  const updateBlocked = antigravity.profileBusy || !!antigravity.running || antigravity.timer.running ||
+    switchingId !== null || autoSwitcher.busy || isForceClosingCodex || isWarmingAll || !!warmingUpId;
+  const canSearchAccounts = isAntigravity
+    ? (antigravity.profiles?.names.length ?? 0) >= ACCOUNT_SEARCH_THRESHOLD
+    : isAccountSearchEnabled;
 
   const handleWarmupAll = async () => {
     try {
@@ -1239,11 +1271,19 @@ function App() {
         isRefreshing,
       };
   const listControls = {
-    searchQuery: isAccountSearchEnabled ? searchQuery : null,
+    searchQuery: canSearchAccounts ? searchQuery : null,
     onSearchChange: (query: string) => changeListState({ searchQuery: query }),
     sort,
     onSortChange: (next: AccountSort) => changeListState({ sort: next }),
   };
+  const compactAccounts = isAntigravity || activeProvider === "codex";
+  const weeklyReadings = isAntigravity
+    ? (antigravity.profiles?.names.length
+      ? antigravity.profiles.names.map(name => antigravity.profileReadings.get(name))
+      : [antigravity.quota]).map(quota => quota?.windows.find(({ id }) => id === "Gemini-Weekly"))
+    : activeProvider === "codex"
+      ? accounts.filter(account => account.auth_mode === "chat_g_p_t").map(account => codexWeeklyReading(account.usage))
+      : null;
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -1301,7 +1341,7 @@ function App() {
           )}
         </div>
 
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 sm:py-4">
+        <div className={`max-w-5xl mx-auto px-3 sm:px-6 ${compactAccounts ? "py-2" : "py-3 sm:py-4"}`}>
           <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-[minmax(0,1fr)_max-content] min-[380px]:items-center sm:gap-4">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="min-w-0">
@@ -1331,7 +1371,9 @@ function App() {
                         >
                           {shownApp.count === 0
                             ? t("{0} not running", shownApp.name)
-                            : t("{0} {1} running", shownApp.count, shownApp.name)}
+                            : shownApp.count === 1
+                              ? t("1 {0} running", shownApp.name)
+                              : t("{0} {1} running", shownApp.count, shownApp.name)}
                           {shownApp.terminals > 0 && t(" · {0} in terminal", shownApp.terminals)}
                         </span>
                       </span>
@@ -1340,7 +1382,7 @@ function App() {
                           onClick={shownApp.onClose}
                           disabled={shownApp.isCloseDisabled}
                           className="inline-flex items-center rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
-                          title={`${t("Close running")} ${shownApp.name} ${t("processes")}`}
+                          title={t("Close {0}", shownApp.name)}
                         >
                           {t("Close")}
                         </button>
@@ -1377,7 +1419,7 @@ function App() {
               >
                 <span className={shownApp.isRefreshing ? "animate-spin inline-block" : ""}>↻</span>
               </button>
-              {isAccountSearchEnabled && (
+              {canSearchAccounts && (
                 <button
                   onClick={() => changeListState({ searchQuery: searchQuery === null ? "" : null })}
                   className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors shrink-0 ${
@@ -1450,8 +1492,9 @@ function App() {
             </div>
           </div>
 
+          {weeklyReadings && <WeeklyQuotaBar key={activeProvider} readings={weeklyReadings} />}
           {/* Provider Switcher Tabs */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+          <div className={`flex flex-wrap items-center justify-between gap-2 ${weeklyReadings ? "pt-2" : "mt-3 border-t border-gray-100 pt-3 dark:border-gray-800"}`}>
             <div className="flex flex-wrap items-center gap-1.5 empty:hidden max-md:w-full">
             {/* The browser version only serves Codex */}
             {isTauriRuntime() && PROVIDER_TABS.map((tab) => {
@@ -1501,7 +1544,7 @@ function App() {
                   key="antigravity"
                   isSingle
                   warmingAll={antigravity.running === "warmup"}
-                  warmupDisabled={antigravity.running !== null || !antigravity.quota?.email}
+                  warmupDisabled={antigravity.running !== null || !antigravity.quota?.email || !antigravity.manualWarmup || antigravity.profileBusy}
                   onWarmupAll={antigravity.warmUp}
                   autoLabel={antigravity.auto?.enabled ? t("Auto: on") : t("Auto: off")}
                   autoEnabled={!!antigravity.auto?.enabled}
@@ -1608,7 +1651,10 @@ function App() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 pb-8">
+      <main className={`max-w-5xl mx-auto px-3 sm:px-6 ${compactAccounts ? "pb-4 pt-2" : "pb-8 pt-4"}`}>
+        {!isSettingsOpen && <AppUpdates banner updates={updates} blocked={updateBlocked} />}
+        {isAntigravity && <AntigravityProfiles antigravity={antigravity} masked={providerMaskedIds.has("antigravity")} listControls={listControls}
+          deleteConfirmId={deleteConfirmId} confirmAccountRemoval={confirmAccountRemoval} />}
         {isAntigravity && (
           <AntigravityTab
             antigravity={antigravity}
@@ -1681,12 +1727,10 @@ function App() {
         ) : activeProvider === "codex" && (
         <>
         {autoSwitchEnabled && (
-          <section aria-label={t("Automatic account switching")} className="mb-4 rounded-xl border border-gray-200 bg-white p-4 text-sm dark:border-gray-700 dark:bg-gray-900">
-            <div className="flex justify-between gap-4">
-              <h2 className="font-semibold">{t("Automatic account switching")}</h2>
-              <button onClick={() => saveAutoSwitchEnabled(false)} className="underline">{t("Turn off auto-switch")}</button>
-            </div>
-            <p role="status" className="mt-2 text-gray-600 dark:text-gray-300">{autoSwitcher.status}</p>
+          <section aria-label={t("Automatic account switching")} className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+            <h2 className="font-semibold">{t("Automatic account switching")}</h2>
+            <p role="status" className="min-w-0 flex-1 text-gray-600 dark:text-gray-300">{autoSwitcher.status}</p>
+            <button onClick={() => saveAutoSwitchEnabled(false)} className="shrink-0 underline">{t("Turn off auto-switch")}</button>
           </section>
         )}
         {recoveryState && (
@@ -1706,14 +1750,17 @@ function App() {
           emptyHint="Add your first Codex account to get started"
           onAdd={() => setIsAddModalOpen(true)}
           hasExpiry
+          compact
           {...listControls}
           renderCard={(account) => (
             <AccountCard
               account={account}
+              compact={!account.is_active}
               onRelogin={() => setRelogin({ account })}
               onSwitch={() => handleSwitch(account.id)}
               onWarmup={() => handleWarmupAccount(account.id, account.name)}
               onDelete={() => handleDelete(account.id)}
+              deleteArmed={deleteConfirmId === account.id}
               onRefresh={() => refreshSingleUsage(account.id, { refreshMetadata: true })}
               onRename={(newName) => renameAccount(account.id, newName)}
               switching={switchingId === account.id}
@@ -1782,10 +1829,12 @@ function App() {
 
       {isSettingsOpen && (
         <SettingsModal
-          tab={activeProvider}
+          updates={updates}
+          updateBlocked={updateBlocked}
           codex={{ close: codexClose, reopen: desktopReopen }}
           claude={{ close: claudeClose, reopen: claudeReopen }}
           antigravityClose={antigravityClose}
+          antigravity={antigravity}
           savePreference={savePreference}
           autoResumeSessions={autoResumeSessions}
           onAutoResumeSessionsChange={saveAutoResumeSessions}

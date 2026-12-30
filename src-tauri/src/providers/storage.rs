@@ -51,7 +51,7 @@ fn lock_file(dir: &Path) -> Result<File> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => {
-            bail!("Another Codex Switcher is running and manages these accounts. Quit one of them")
+            bail!("Another Switcher instance manages these accounts. Quit it from the tray and try again.")
         }
         Err(TryLockError::Error(error)) => {
             Err(error).with_context(|| format!("Could not lock {}", path.display()))

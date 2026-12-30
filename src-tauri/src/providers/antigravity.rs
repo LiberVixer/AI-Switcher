@@ -3,11 +3,11 @@
 //! Everything goes through Google's own `agy`, unmodified and in headless mode,
 //! which is the use by other programs that Google's terms permit. This app must
 //! never read, keep or send an Antigravity sign-in, nor call a Google server
-//! itself. `agy` runs for a click, while the tab is open, and for auto warm-up
-//! once the user has switched it on.
+//! itself. `agy` runs on request and for the enabled Antigravity automations.
 
 pub mod app;
 pub mod auto;
+pub mod profiles;
 
 use std::fs;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -111,7 +111,7 @@ impl Group {
 }
 
 /// The quota as `agy usage` tells it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntigravityQuota {
     /// Whose quota it is, if `agy` said so.
     email: Option<String>,
@@ -200,7 +200,7 @@ async fn read_with(agy: impl FnOnce() -> Result<Agy>, is_asked: bool) -> Result<
         return Ok(last);
     }
     let now = Utc::now().timestamp();
-    // Opening the tray again and again must not ask Google each time.
+    // Avoid repeating a failed background check on each auto-switch tick.
     if !is_asked && state.failed_at.is_some_and(|at| now - at < FRESH_SECS) {
         bail!("Could not read the usage a moment ago. Select ↻ to try again");
     }
@@ -380,8 +380,12 @@ impl Agy {
     }
 
     async fn quota(&self) -> Result<AntigravityQuota> {
+        self.quota_with(&["usage", "--json"]).await
+    }
+
+    async fn quota_with(&self, args: &[&str]) -> Result<AntigravityQuota> {
         let read_at = Utc::now().timestamp();
-        let run = self.run(&["usage", "--json"]).await?;
+        let run = self.run(args).await?;
         if !is_answer(&run) {
             bail!(explain(&run));
         }
@@ -634,6 +638,13 @@ fn explain(run: &Run) -> String {
     }
     if lower.contains("unexpected argument") || lower.contains("unknown command") {
         return "This version of agy is too old. Run: agy update".to_string();
+    }
+    let codes = || lower.split(|character: char| !character.is_ascii_alphanumeric());
+    if codes().any(|token| token == "403") {
+        return "Antigravity denied access to usage (HTTP 403)".to_string();
+    }
+    if codes().any(|token| token == "429") {
+        return "Antigravity temporarily limited usage checks (HTTP 429)".to_string();
     }
     // Its own words may hold a token or a private link, and this gets shown and saved.
     "agy failed. Run agy in a terminal to see why".to_string()

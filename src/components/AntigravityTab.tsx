@@ -30,7 +30,7 @@ export function AntigravityTab({
   close,
   showToast,
 }: AntigravityTabProps) {
-  const { isInstalled, checkInstalled, quota, auto, changeAuto, running, error, mayReadAlone } = antigravity;
+  const { isInstalled, checkInstalled, quota, auto, changeAuto, running, error } = antigravity;
   const { isAutoElsewhere, warmsPartner, readQuota, processInfo, checkProcesses } = antigravity;
   const [isClosing, setIsClosing] = useState(false);
   const [closeCheck, setCloseCheck] = useState<"running" | "done" | "failed">("running");
@@ -104,6 +104,45 @@ export function AntigravityTab({
     />
   );
 
+  const warmupDetails = (
+    <>
+      {auto?.enabled && (
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          {auto.problem ? t("Auto warm-up is waiting: {0}. ", auto.problem) : ""}
+          {auto.next_at
+            ? t("Next auto warm-up check: {0}", new Date(auto.next_at * 1000).toLocaleString([], { weekday: "short", ...clockOptions() }))
+            : t("Auto warm-up starts in a moment")}
+        </p>
+      )}
+      {isAutoElsewhere && (
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+          {t("Auto is on for")} <span className={isMasked ? "select-none blur-sm" : ""}>{auto?.email}</span>{t(", not for the account shown. To use this one, switch auto off and on again.")}
+        </p>
+      )}
+      <label className="mt-4 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
+        <input
+          type="checkbox"
+          checked={warmsPartner}
+          onChange={(e) => void changeAuto({ withPartner: e.target.checked, email: quota?.email })}
+          disabled={!auto || !quota?.email || running === "warmup" || isAutoElsewhere}
+          className="mt-0.5 h-4 w-4 accent-amber-600"
+        />
+        <span>
+          {t("Also warm up the Claude and GPT models inside Antigravity")}
+          <span className="block text-xs text-gray-500 dark:text-gray-400">
+            {t("Not your accounts in the Claude and Codex tabs. A message used about 1% of the weekly Claude & GPT quota in Antigravity when tried.")}
+          </span>
+        </span>
+      </label>
+      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        {t("This tab runs Google's agy with the account signed in to Antigravity.")}{" "}
+        {antigravity.supportsProfiles
+          ? t("To change accounts, select a saved profile above.")
+          : t("To use another account, switch in Antigravity.")}
+      </p>
+    </>
+  );
+
   if (isInstalled === null && !error) return closeDialog || null;
   if (isInstalled === false) {
     return (
@@ -141,6 +180,15 @@ export function AntigravityTab({
     );
   }
 
+  if (antigravity.supportsProfiles && antigravity.profiles?.active.length) {
+    return (
+      <section className="rounded-xl border border-gray-200 bg-white px-4 pb-4 dark:border-gray-700 dark:bg-gray-900">
+        {closeDialog}
+        {warmupDetails}
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-xl border border-emerald-400 bg-white p-5 shadow-sm dark:bg-gray-900">
       {closeDialog}
@@ -174,12 +222,12 @@ export function AntigravityTab({
 
       {quota && (
         <div className="mb-3">
-          <UsageBar isProvider usage={antigravityUsage(quota)} />
+          <UsageBar isProvider savedReading usage={antigravityUsage(quota, t)} />
         </div>
       )}
       {error && (
         <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">
-          {error}
+          {t(error)}
         </p>
       )}
 
@@ -206,7 +254,7 @@ export function AntigravityTab({
         )}
         <button
           onClick={antigravity.warmUp}
-          disabled={running !== null || !quota?.email}
+          disabled={running !== null || !quota?.email || !antigravity.manualWarmup || antigravity.profileBusy}
           title={
             !quota?.email
               ? t("Read the usage first")
@@ -230,44 +278,10 @@ export function AntigravityTab({
               : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           }`}
         >
-          ♻ {auto?.enabled ? "on" : "off"}
+          {auto?.enabled ? t("Auto: on") : t("Auto: off")}
         </button>
       </div>
-      {auto?.enabled && (
-        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-          {auto.problem ? t("Auto warm-up is waiting: {0}. ", auto.problem) : ""}
-          {auto.next_at
-            ? t("Next auto warm-up check: {0}", new Date(auto.next_at * 1000).toLocaleString([], { weekday: "short", ...clockOptions() }))
-            : t("Auto warm-up starts in a moment")}
-        </p>
-      )}
-      {isAutoElsewhere && (
-        <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-          {t("Auto is on for")} <span className={isMasked ? "select-none blur-sm" : ""}>{auto?.email}</span>{t(", not for the account shown. To use this one, switch auto off and on again.")}
-        </p>
-      )}
-      <label className="mt-4 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
-        <input
-          type="checkbox"
-          checked={warmsPartner}
-          onChange={(e) => void changeAuto({ withPartner: e.target.checked, email: quota?.email })}
-          disabled={!auto || !quota?.email || running === "warmup" || isAutoElsewhere}
-          className="mt-0.5 h-4 w-4 accent-amber-600"
-        />
-        <span>
-          {t("Also warm up the Claude and GPT models inside Antigravity")}
-          <span className="block text-xs text-gray-500 dark:text-gray-400">
-            {t("Not your accounts in the Claude and Codex tabs. A message used about 1% of the weekly Claude & GPT quota in Antigravity when tried.")}
-          </span>
-        </span>
-      </label>
-      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-        {t("This tab runs Google's agy with the account signed in to Antigravity.")}{" "}
-        {mayReadAlone
-          ? t("While it is open, the usage is read every 5 minutes.")
-          : t("Once you have read the usage, it is read every 5 minutes while this tab is open.")}{" "}
-        {t("To use another account, switch in Antigravity.")}
-      </p>
+      {warmupDetails}
     </section>
   );
 }

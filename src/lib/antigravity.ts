@@ -10,12 +10,32 @@ const OUTCOMES = {
 
 const READS_KEY = "codex-switcher-antigravity-reads-quota";
 const TIMED_EMAIL_KEY = "codex-switcher-antigravity-timed-email";
-const MINUTE_MS = 60_000;
-/** Waits after a reading, and after one, two and more failures in a row. */
-const WAIT_MINUTES = [5, 10, 20, 30];
+const GEMINI_FULL = 99.5;
+const CONFIRMED_FOR_SECONDS = 30 * 60;
 
-/** Whether the quota may be read without a click. True once the user has read it. */
-export function readsQuotaAlone(): boolean {
+export function nextAntigravityProfile(
+  names: string[],
+  active: string[],
+  seen: ReadonlyMap<string, AntigravityQuota>,
+  now: number,
+): string | undefined {
+  const current = seen.get(active[0]);
+  const gemini = (quota: AntigravityQuota) => quota.windows.filter(window => window.id.startsWith("Gemini-"));
+  if (!current?.email || now - current.read_at > 5 * 60 ||
+      !gemini(current).some(window => window.used_percent >= GEMINI_FULL)) return;
+  const start = names.indexOf(active[0]) + 1;
+  return [...names.slice(start), ...names.slice(0, start)].find(name => {
+    if (active.includes(name)) return false;
+    const quota = seen.get(name);
+    if (!quota?.email || quota.email === current.email || now - quota.read_at > CONFIRMED_FOR_SECONDS) return false;
+    const windows = gemini(quota);
+    return windows.some(window => window.id === "Gemini-5h") && windows.some(window => window.id === "Gemini-Weekly") &&
+      windows.every(window => window.used_percent < GEMINI_FULL && (window.resets_at === null || window.resets_at > now));
+  });
+}
+
+/** Remembers that Antigravity is in use, for the default tab on startup. */
+export function hasReadAntigravityUsage(): boolean {
   try {
     return window.localStorage.getItem(READS_KEY) === "true";
   } catch {
@@ -23,11 +43,11 @@ export function readsQuotaAlone(): boolean {
   }
 }
 
-export function allowQuotaReads(): void {
+export function markAntigravityUsageRead(): void {
   try {
     window.localStorage.setItem(READS_KEY, "true");
   } catch {
-    // Then it needs a click after each start of the app.
+    // The default tab preference could not be saved.
   }
 }
 
@@ -42,13 +62,6 @@ export function readTimedEmail(): string | null {
 
 export function writeTimedEmail(email: string): void {
   window.localStorage.setItem(TIMED_EMAIL_KEY, email);
-}
-
-/** Google does not say how often is fine, so an open tab reads every five minutes at most. */
-export function isQuotaDue(last: { at: number; failures: number } | null, now: number): boolean {
-  if (!last) return true;
-  const wait = WAIT_MINUTES[Math.min(last.failures, WAIT_MINUTES.length - 1)];
-  return now - last.at >= wait * MINUTE_MS;
 }
 
 /** One line for all groups of models, and whether one of them needs a look. */
@@ -70,17 +83,22 @@ export function describeAntigravityWarmup(
 }
 
 /** The quota in the form that the usage bars take. */
-export function antigravityUsage({ windows }: AntigravityQuota): UsageInfo {
+export function antigravityUsage({ windows }: AntigravityQuota, translate = (text: string) => text): UsageInfo {
+  const session = windows.find(({ id }) => id === "Gemini-5h");
+  const weekly = windows.find(({ id }) => id === "Gemini-Weekly");
   return {
     account_id: "antigravity",
     plan_type: null,
-    primary_used_percent: null,
-    primary_window_minutes: null,
-    primary_resets_at: null,
-    secondary_used_percent: null,
-    secondary_window_minutes: null,
-    secondary_resets_at: null,
-    windows,
+    primary_used_percent: session?.used_percent ?? null,
+    primary_window_minutes: session?.window_minutes ?? null,
+    primary_resets_at: session?.resets_at ?? null,
+    secondary_used_percent: weekly?.used_percent ?? null,
+    secondary_window_minutes: weekly?.window_minutes ?? null,
+    secondary_resets_at: weekly?.resets_at ?? null,
+    windows: windows.map(window => ({
+      ...window,
+      label: window.label.replace(/\((5h|Weekly)\)$/, (_, term: string) => `(${translate(term)})`),
+    })),
     has_credits: null,
     unlimited_credits: null,
     credits_balance: null,
