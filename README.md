@@ -32,7 +32,7 @@ The installer is in `src-tauri/target/release/bundle/deb/`. Run `pnpm tauri dev`
 ### Run the Dashboard in a Browser
 
 Run `pnpm lan` and open [the local dashboard](http://127.0.0.1:3210).
-By default, `codex-web` listens only on `127.0.0.1:3210`. Local clients
+By default, `ai-switcher-web` listens only on `127.0.0.1:3210`. Local clients
 can manage accounts and processes without signing in unless you set a token.
 Set one on shared machines.
 
@@ -114,7 +114,7 @@ leaves the account list untouched.
 
 ## Recovering the Codex account list
 
-The desktop app and `codex-web` coordinate writes when they share the same
+The desktop app and `ai-switcher-web` coordinate writes when they share the same
 home directory. Before replacing a changed account list, Switcher keeps the
 previous valid copy in `~/.codex-switcher/accounts.json.bak`. The first save
 has no previous version to keep.
@@ -365,7 +365,7 @@ has activity before you need it.
   ChatGPT accounts with available usage data and remaining weekly quota, so you control when
   your 5-hour windows start instead of letting them drift.
 
-For Codex, the desktop app and `codex-web` share one schedule and history
+For Codex, the desktop app and `ai-switcher-web` share one schedule and history
 in `~/.codex-switcher/auto-warmup.json`. Leave either host running. Browser
 tabs and the main window can be closed. Times follow the host’s local clock.
 A scheduled minute runs once per day for each account. If it coincides with

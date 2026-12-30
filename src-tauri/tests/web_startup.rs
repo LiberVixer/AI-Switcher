@@ -4,7 +4,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::{process::Command, time::timeout};
 
 fn server(home: &std::path::Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_codex-web"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ai-switcher-web"));
     command
         .env("HOME", home)
         .env("USERPROFILE", home)

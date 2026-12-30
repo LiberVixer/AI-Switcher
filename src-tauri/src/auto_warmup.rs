@@ -1,4 +1,4 @@
-//! Host-owned warm-ups. The desktop app and codex-web share policy and
+//! Host-owned warm-ups. The desktop app and ai-switcher-web share policy and
 //! completion history even when every webview or browser tab is closed.
 mod redemption;
 mod scheduler;
