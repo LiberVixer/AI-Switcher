@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { t } from "./i18n";
+import { releaseTitle } from "./lib/buildInfo";
 import { switchNeedsLogin, retryRenewedSwitch, type PendingSwitch } from "./lib/switchRetry";
 import { useQuotaAutoSwitch } from "./hooks/useQuotaAutoSwitch";
 import { AUTO_SWITCH_STORAGE_KEY, readAutoSwitchEnabled, runAutomaticDesktopSwitch } from "./lib/quotaAutoSwitch";
@@ -1305,8 +1306,8 @@ function App() {
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
-                    AI Switcher
+                  <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight" dir="ltr">
+                    {releaseTitle}
                   </h1>
                   {activeProvider !== "codex" && <BetaBadge />}
                   {shownApp.count !== undefined && (

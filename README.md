@@ -11,7 +11,7 @@ AI Switcher is a Linux desktop app for managing personal Codex and Claude accoun
 
 ### Install
 
-Download the `ai-switcher-deb-amd64` artifact from the latest successful [Linux build](https://github.com/LiberVixer/AI-Switcher/actions/workflows/build.yml). Extract its x86-64 `.deb` and install it on Linux Mint, Ubuntu or another compatible Debian-based distribution. The launcher appears as **AI Switcher**. Download updates from this repository.
+Download the x86-64 `.deb` from [AI Switcher releases](https://github.com/LiberVixer/AI-Switcher/releases) and install it on Linux Mint, Ubuntu or another compatible Debian-based distribution. The launcher appears as **AI Switcher**. Download updates from this repository.
 
 The Linux fork uses the existing Codex Switcher account store in `~/.codex-switcher`. Exit the previous switcher before launching AI Switcher so the two apps do not operate on the same active account at the same time. Keep that directory private.
 
@@ -391,7 +391,7 @@ By using this software, you agree that you are the rightful owner of all account
 
 ## Versioning
 
-Use the version bump helper to keep app versions in sync across Tauri, Cargo, and the frontend.
+Use the version bump helper to keep the AI Switcher version in sync across Tauri, Cargo, and the frontend. Update `codex-switcher-base.json` when you bring in a new upstream base. The window and release titles show both versions, and **Settings → About** also shows the full upstream commit.
 
 ```bash
 # Exact version

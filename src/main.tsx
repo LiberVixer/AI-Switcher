@@ -4,6 +4,7 @@ import App from "./App";
 import { initializeLanguage, useLanguage } from "./i18n";
 import { WebAuthGate } from "./components/WebAuthGate";
 import { useClockFormat } from "./lib/clockFormat";
+import { releaseTitle } from "./lib/buildInfo";
 import "./App.css";
 
 function LocalizedRoot() {
@@ -11,6 +12,8 @@ function LocalizedRoot() {
   useClockFormat();
   return <WebAuthGate><App /></WebAuthGate>;
 }
+
+document.title = releaseTitle;
 
 void initializeLanguage().then(() => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

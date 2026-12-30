@@ -37,11 +37,25 @@ use tauri::Emitter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Apply visibility before creating the webview to avoid flashing the main
-    // window at login. A hidden tray or unreadable settings always shows it.
     let mut context = tauri::generate_context!();
     #[cfg(desktop)]
-    if auth::load_app_settings().is_ok_and(|settings| commands::should_start_minimized(&settings)) {
+    {
+        #[derive(serde::Deserialize)]
+        struct CodexSwitcherBase<'a> {
+            version: &'a str,
+        }
+
+        let base: CodexSwitcherBase<'_> =
+            serde_json::from_str(include_str!("../../codex-switcher-base.json"))
+                .expect("valid Codex Switcher base metadata");
+        let title = format!(
+            "AI Switcher {} (CS {})",
+            context.package_info().version,
+            base.version
+        );
+        // Apply visibility before creating the webview to avoid a flash at login.
+        let start_minimized = auth::load_app_settings()
+            .is_ok_and(|settings| commands::should_start_minimized(&settings));
         if let Some(main) = context
             .config_mut()
             .app
@@ -49,8 +63,11 @@ pub fn run() {
             .iter_mut()
             .find(|window| window.label == "main")
         {
-            main.visible = false;
-            main.focus = false;
+            main.title = title;
+            if start_minimized {
+                main.visible = false;
+                main.focus = false;
+            }
         }
     }
     tauri::Builder::default()

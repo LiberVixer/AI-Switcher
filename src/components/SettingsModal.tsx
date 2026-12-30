@@ -1,4 +1,5 @@
 import { languageOptionName, setLanguage, t, useLanguage } from "../i18n";
+import { appVersion, codexSwitcherBase } from "../lib/buildInfo";
 import { setClockFormat, useClockFormat } from "../lib/clockFormat";
 import { languages, preference } from "../i18n/locale";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -112,7 +113,6 @@ export function SettingsModal({
   const [languageError, setLanguageError] = useState(false);
   const [displaySettings, setDisplaySettings] = useState<DisplaySettings | null>(null);
   const [saving, setSaving] = useState(false);
-  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [error, setError] = useState<DisplayUpdateError | "read" | null>(null);
   const [keepMinimized, setKeepMinimized] = useState(readKeepMinimized);
   const [minimizedError, setMinimizedError] = useState(false);
@@ -121,16 +121,6 @@ export function SettingsModal({
   const requestId = useRef(0);
   const desktop = isTauriRuntime();
   const canCloseApps = desktop && !/Linux/i.test(navigator.userAgent);
-
-  useEffect(() => {
-    if (!desktop) return;
-    let active = true;
-    void import("@tauri-apps/api/app")
-      .then(({ getVersion }) => getVersion())
-      .then((version) => { if (active) setAppVersion(version); })
-      .catch((err) => console.error("Failed to read app version:", err));
-    return () => { active = false; };
-  }, [desktop]);
 
   const saveKeepMinimized = (enabled: boolean) => {
     try {
@@ -412,15 +402,21 @@ export function SettingsModal({
                 </div>
               )}
               {error === "display" && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{t("Could not save display settings. Try again.")}</p>}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-[1_1_12rem]">
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t("App updates")}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {appVersion ? `${t("Version")} v${appVersion}. ` : ""}{t("Updates are available from the AI Switcher repository.")}
-                  </p>
-                </div>
-              </div>
             </>
+          )}
+          <SectionHeading>{t("About")}</SectionHeading>
+          <dl className="grid gap-1 text-sm text-gray-700 dark:text-gray-200 min-[500px]:grid-cols-[max-content_minmax(0,1fr)] min-[500px]:gap-x-5">
+            <dt>AI Switcher</dt>
+            <dd><bdi>{appVersion}</bdi></dd>
+            <dt>Codex Switcher</dt>
+            <dd><bdi>{codexSwitcherBase.version}</bdi></dd>
+            <dt>{t("Base commit")}</dt>
+            <dd><bdi><code className="break-all text-xs">{codexSwitcherBase.commit}</code></bdi></dd>
+          </dl>
+          {desktop && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {t("Updates are available from the AI Switcher repository.")}
+            </p>
           )}
           {tab === "codex" && (
             <>
