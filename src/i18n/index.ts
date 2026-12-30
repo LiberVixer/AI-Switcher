@@ -1,8 +1,28 @@
 import { useSyncExternalStore } from "react";
-import { languageNameTag, preference, resolve, type Language, type Preference } from "./locale.ts";
+import { direction, languageNameTag, preference, resolve, type Language, type Preference } from "./locale.ts";
 import { createPreferenceWriter } from "./preferenceWriter.ts";
 import { formatMessage } from "./format.ts";
+import arabic from "./ar.json" with { type: "json" };
+import belarusian from "./be.json" with { type: "json" };
+import spanish from "./es.json" with { type: "json" };
+import french from "./fr.json" with { type: "json" };
+import hindi from "./hi.json" with { type: "json" };
+import japanese from "./ja.json" with { type: "json" };
+import russian from "./ru.json" with { type: "json" };
+import ukrainian from "./uk.json" with { type: "json" };
 import chinese from "./zh-CN.json" with { type: "json" };
+
+const catalogs: Record<Exclude<Language, "en">, Readonly<Record<string, string>>> = {
+  ar: arabic,
+  be: belarusian,
+  es: spanish,
+  fr: french,
+  hi: hindi,
+  ja: japanese,
+  ru: russian,
+  uk: ukrainian,
+  "zh-CN": chinese,
+};
 
 const systemLanguage = () => resolve("system", navigator.language);
 const desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -15,6 +35,7 @@ let snapshot = 0;
 function apply(next: Preference) {
   const language = resolve(next, navigator.language);
   document.documentElement.lang = language;
+  document.documentElement.dir = direction(language);
   if (current === next && language === locale) return;
   current = next;
   locale = language;
@@ -23,7 +44,7 @@ function apply(next: Preference) {
 }
 
 export function t(source: string, ...values: (string | number)[]): string {
-  return formatMessage(source, values, locale === "zh-CN" ? chinese : undefined);
+  return formatMessage(source, values, locale === "en" ? undefined : catalogs[locale]);
 }
 
 function subscribe(notify: () => void) {
@@ -56,7 +77,7 @@ export function languageOptionName(code: Language, nativeName: string) {
 const writer = createPreferenceWriter(apply, async (next) => {
   if (desktop) {
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("set_ui_language", { preference: next, simplified: systemLanguage() === "zh-CN" });
+    await invoke("set_ui_language", { preference: next, systemLanguage: systemLanguage() });
   } else {
     try {
       localStorage.setItem(key, next);
@@ -92,13 +113,13 @@ export async function initializeLanguage() {
       notified = true;
       writer.receive(preference(event.payload));
     });
-    const saved = await invoke<string>("get_ui_language", { simplified: systemLanguage() === "zh-CN" });
+    const saved = await invoke<string>("get_ui_language", { systemLanguage: systemLanguage() });
     if (!notified) writer.receive(preference(saved));
   } catch {
     if (!notified) writer.receive("en");
   }
   window.addEventListener("languagechange", () => {
     apply(current);
-    void invoke("get_ui_language", { simplified: systemLanguage() === "zh-CN" }).catch(() => {});
+    void invoke("get_ui_language", { systemLanguage: systemLanguage() }).catch(() => {});
   });
 }

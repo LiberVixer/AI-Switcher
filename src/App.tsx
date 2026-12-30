@@ -23,7 +23,7 @@ import { CLAUDE_REOPEN_STORAGE_KEY, desktopReopenArgs, finishForceClose } from "
 import { ANTIGRAVITY_CLOSE_PREFERENCE_STORAGE_KEY, CLAUDE_CLOSE_PREFERENCE_STORAGE_KEY } from "./lib/codexClosePreference";
 import { useForceCloseCodexProcesses } from "./hooks/useForceCloseCodexProcesses";
 import { AccountList, type AccountSort } from "./components/AccountList";
-import { AccountCard, AddAccountModal, UpdateChecker, WindowResizeBorders } from "./components";
+import { AccountCard, AddAccountModal, WindowResizeBorders } from "./components";
 import { AntigravityTab } from "./components/AntigravityTab";
 import { BetaBadge } from "./components/BetaBadge";
 import { CloseAppDialog } from "./components/CloseAppDialog";
@@ -1306,7 +1306,7 @@ function App() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
-                    {PROVIDER_LABELS[activeProvider]} Switcher
+                    AI Switcher
                   </h1>
                   {activeProvider !== "codex" && <BetaBadge />}
                   {shownApp.count !== undefined && (
@@ -1831,7 +1831,7 @@ function App() {
                     ? t("Requires a supported Codex desktop app to reopen.")
                     : !desktopReopen.reopen
                       ? t("Enable desktop reopening to auto-resume conversations. You can change this in Settings.")
-                      : t("Continue quota-stopped chats and, on macOS and Windows, running chats interrupted by the restart. This preference is saved in Settings.")}
+                      : t("Continue chats stopped by the quota or interrupted by restarting ChatGPT. This preference is saved in Settings.")}
               </p>
             </div>
           )}
@@ -1843,12 +1843,12 @@ function App() {
           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl w-full max-w-md mx-4 shadow-xl">
             <div className="p-5 border-b border-gray-100 dark:border-gray-800">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                {t("Keep Codex Switcher in the Dock?")}
+                {t("Keep AI Switcher in the Dock?")}
               </h2>
             </div>
             <div className="p-5 space-y-4">
               <p className="text-sm text-gray-600 dark:text-gray-300">
-                {t("When the window is closed, Codex Switcher can stay in the Dock or live only in the menu bar.")}
+                {t("When the window is closed, AI Switcher can stay in the Dock or live only in the menu bar.")}
               </p>
               <p className="text-sm text-gray-600 dark:text-gray-300">
                 {t("You can always change this later from the tray popup.")}
@@ -1999,7 +1999,6 @@ function App() {
           </div>
         </Modal>
       )}
-      <UpdateChecker />
 
     </div>
   );

@@ -88,6 +88,22 @@ pub enum UiLanguage {
     System,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
+    #[serde(rename = "ar")]
+    Arabic,
+    #[serde(rename = "be")]
+    Belarusian,
+    #[serde(rename = "es")]
+    Spanish,
+    #[serde(rename = "fr")]
+    French,
+    #[serde(rename = "hi")]
+    Hindi,
+    #[serde(rename = "ja")]
+    Japanese,
+    #[serde(rename = "ru")]
+    Russian,
+    #[serde(rename = "uk")]
+    Ukrainian,
     #[default]
     #[serde(rename = "en", other)]
     English,

@@ -49,8 +49,39 @@ pub(super) async fn open_rollouts() -> Result<HashSet<PathBuf>, String> {
         }
         Ok(parse_open_rollouts(&inventory))
     }
+    #[cfg(target_os = "linux")]
+    return tokio::task::spawn_blocking(|| {
+        let pids = super::process::recovery_process_targets()?;
+        let mut rollouts = HashSet::new();
+        for pid in pids {
+            let proc = PathBuf::from(format!("/proc/{pid}"));
+            if std::fs::read_link(proc.join("exe")).ok().as_deref()
+                != Some(Path::new("/usr/lib/chatgpt/resources/codex"))
+            {
+                continue;
+            }
+            let descriptors = match std::fs::read_dir(proc.join("fd")) {
+                Ok(descriptors) => descriptors,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(format!("Could not inspect Linux Codex chat files: {error}"))
+                }
+            };
+            for entry in descriptors.flatten() {
+                if let Ok(path) = std::fs::read_link(entry.path()) {
+                    if path.extension().is_some_and(|ext| ext == "jsonl") {
+                        rollouts.insert(path);
+                    }
+                }
+            }
+        }
+        Ok(rollouts)
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
     // Platforms without a file-owner lookup retain quota-error recovery.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     Ok(HashSet::new())
 }
 

@@ -24,7 +24,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        // On non-macOS platforms, Codex Switcher uses a frameless custom UI (decorations: false).
+        // On non-macOS platforms, AI Switcher uses a frameless custom UI (decorations: false).
         // Settings are managed in the tray menu and in-app UI, so no native window menu is attached.
         refresh(app)?;
     }
@@ -186,13 +186,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     #[cfg(target_os = "macos")]
     let dock_settings = Submenu::with_items(
         app,
-        crate::language::label("Dock Icon", "程序坞图标"),
+        crate::language::label("Dock Icon"),
         true,
         &[
             &CheckMenuItem::with_id(
                 app,
                 DOCK_SHOW_IN_DOCK_ID,
-                crate::language::label("Show in Dock", "在程序坞显示"),
+                crate::language::label("Show in Dock"),
                 true,
                 settings.dock_display_mode == DockDisplayMode::ShowInDock,
                 None::<&str>,
@@ -200,7 +200,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             &CheckMenuItem::with_id(
                 app,
                 DOCK_MENU_BAR_ONLY_ID,
-                crate::language::label("Menu Bar Only", "仅菜单栏"),
+                crate::language::label("Menu Bar Only"),
                 true,
                 settings.dock_display_mode == DockDisplayMode::MenuBarOnly,
                 None::<&str>,
@@ -211,10 +211,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     let desktop_reopen_settings = MenuItem::with_id(
         app,
         DESKTOP_REOPEN_SETTINGS_ID,
-        crate::language::label(
-            "Reopen Codex after force close...",
-            "强制关闭后重新打开 Codex…",
-        ),
+        crate::language::label("Reopen Codex after force close..."),
         cfg!(any(target_os = "macos", windows)),
         None::<&str>,
     )?;
@@ -222,7 +219,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     #[cfg(target_os = "macos")]
     let settings_menu = Submenu::with_items(
         app,
-        crate::language::label("Settings", "设置"),
+        crate::language::label("Settings"),
         true,
         &[&dock_settings, &desktop_reopen_settings],
     )?;
@@ -230,14 +227,14 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
     #[cfg(not(target_os = "macos"))]
     let settings_menu = Submenu::with_items(
         app,
-        crate::language::label("Settings", "设置"),
+        crate::language::label("Settings"),
         true,
         &[&desktop_reopen_settings],
     )?;
 
     let window_menu = Submenu::with_items(
         app,
-        crate::language::label("Window", "窗口"),
+        crate::language::label("Window"),
         true,
         &[
             &PredefinedMenuItem::minimize(app, None)?,
@@ -248,7 +245,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
         ],
     )?;
 
-    let help_menu = Submenu::with_items(app, crate::language::label("Help", "帮助"), true, &[])?;
+    let help_menu = Submenu::with_items(app, crate::language::label("Help"), true, &[])?;
 
     Menu::with_items(
         app,
@@ -280,7 +277,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             )))]
             &Submenu::with_items(
                 app,
-                crate::language::label("File", "文件"),
+                crate::language::label("File"),
                 true,
                 &[
                     &PredefinedMenuItem::close_window(app, None)?,
@@ -290,7 +287,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             )?,
             &Submenu::with_items(
                 app,
-                crate::language::label("Edit", "编辑"),
+                crate::language::label("Edit"),
                 true,
                 &[
                     &PredefinedMenuItem::undo(app, None)?,
@@ -305,7 +302,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> tauri::
             #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
-                crate::language::label("View", "视图"),
+                crate::language::label("View"),
                 true,
                 &[&PredefinedMenuItem::fullscreen(app, None)?],
             )?,

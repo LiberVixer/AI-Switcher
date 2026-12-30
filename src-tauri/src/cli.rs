@@ -3,7 +3,7 @@
 use crate::{auth::load_accounts, commands::switch_account_by_id, types::AccountsStore};
 use std::{ffi::OsString, io::Write};
 
-const HELP: &str = "Usage: codex-switcher list\n       codex-switcher switch <name-or-id>";
+const HELP: &str = "Usage: ai-switcher list\n       ai-switcher switch <name-or-id>";
 
 #[derive(Debug, PartialEq)]
 enum Command {
@@ -61,7 +61,7 @@ fn resolve<'a>(store: &'a AccountsStore, target: &str) -> Result<&'a str, String
         .filter(|a| a.id == target || a.name == target);
     let account = candidates
         .next()
-        .ok_or("Account not found. Run codex-switcher list.")?;
+        .ok_or("Account not found. Run ai-switcher list.")?;
     if candidates.next().is_some() {
         return Err("Ambiguous account name or ID. Rename the conflicting account first.".into());
     }
@@ -106,7 +106,7 @@ pub fn run_cli() -> Option<i32> {
     Some(match result {
         Ok(text) => i32::from(std::io::stdout().write_all(text.as_bytes()).is_err()),
         Err(message) => {
-            eprintln!("codex-switcher: {}", printable(&message));
+            eprintln!("ai-switcher: {}", printable(&message));
             1
         }
     })

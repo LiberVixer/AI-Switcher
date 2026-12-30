@@ -58,7 +58,7 @@ function BrowserGate({ children }: Props) {
             <rect x="4" y="10" width="16" height="11" rx="3" />
             <path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3" />
           </svg>
-          Codex Switcher
+          AI Switcher
         </div>
         {stage === "checking" ? (
           <p role="status">{t("Checking dashboard access…")}</p>

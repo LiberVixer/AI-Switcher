@@ -277,52 +277,54 @@ enum HandleResult {
 
 // Use fixed copy only. Never include provider parameters, codes or the
 // account name in the page shown by the callback listener.
-fn login_page(received: bool, chinese: bool) -> String {
-    let (title, message) = match (received, chinese) {
-        (true, false) => (
+fn login_page(received: bool, language: crate::types::UiLanguage) -> String {
+    use crate::language::{language_code, translated};
+
+    let (title, message) = if received {
+        (
             "Authorization received",
-            "You can close this tab. Return to Codex Switcher to finish signing in.",
-        ),
-        (false, false) => (
+            "You can close this tab. Return to AI Switcher to finish signing in.",
+        )
+    } else {
+        (
             "Sign-in didn’t finish",
-            "Return to Codex Switcher and open a new sign-in link.",
-        ),
-        (true, true) => (
-            "已收到授权",
-            "可以关闭此标签页，回到 Codex Switcher 完成登录。",
-        ),
-        (false, true) => ("登录未完成", "请回到 Codex Switcher，重新生成登录链接。"),
+            "Return to AI Switcher and open a new sign-in link.",
+        )
+    };
+    let code = language_code(language);
+    let status = if received { "success" } else { "error" };
+    let path = if received {
+        "M7 12l3 3 7-7"
+    } else {
+        "M12 7v6m0 4h.01"
+    };
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
     };
     include_str!("oauth_result.html")
-        .replace("{{language}}", if chinese { "zh-CN" } else { "en" })
-        .replace("{{status}}", if received { "success" } else { "error" })
-        .replace(
-            "{{icon}}",
-            if received {
-                "M7 12l3 3 7-7"
-            } else {
-                "M12 7v6m0 4h.01"
-            },
-        )
-        .replace("{{title}}", title)
-        .replace("{{message}}", message)
+        .replace("{{language}}", code)
+        .replace("{{direction}}", if code == "ar" { "rtl" } else { "ltr" })
+        .replace("{{status}}", status)
+        .replace("{{icon}}", path)
+        .replace("{{title}}", &escape(translated(language, title)))
+        .replace("{{message}}", &escape(translated(language, message)))
 }
 
 fn respond_to_login(request: Request, status: u16) {
     // The browser can be on a different device to the one running Switcher.
-    let chinese = request
+    let language = request
         .headers()
         .iter()
         .find(|h| h.field.equiv("Accept-Language"))
         .and_then(|h| h.value.as_str().split([',', ';']).next())
-        .is_some_and(|lang| {
-            matches!(
-                lang.trim().to_ascii_lowercase().as_str(),
-                "zh" | "zh-cn" | "zh-hans" | "zh-hans-cn" | "zh-sg"
-            )
-        });
+        .map_or(
+            crate::types::UiLanguage::English,
+            crate::language::resolve_locale,
+        );
     let mut response =
-        Response::from_string(login_page(status == 200, chinese)).with_status_code(status);
+        Response::from_string(login_page(status == 200, language)).with_status_code(status);
     for (name, value) in [
         ("Content-Type", "text/html; charset=utf-8"),
         ("Cache-Control", "no-store"),
@@ -429,13 +431,17 @@ mod tests {
 
     #[test]
     fn callback_page_distinguishes_authorization_from_finishing_sign_in() {
-        for chinese in [false, true] {
-            let page = login_page(true, chinese);
-            assert!(page.contains(if chinese {
-                "已收到授权"
-            } else {
-                "Authorization received"
-            }));
+        use crate::types::UiLanguage;
+        for (language, title) in [
+            (UiLanguage::English, "Authorization received"),
+            (UiLanguage::SimplifiedChinese, "已收到授权"),
+            (UiLanguage::Arabic, "تم استلام التفويض"),
+        ] {
+            let page = login_page(true, language);
+            assert!(page.contains(title));
+            if language == UiLanguage::Arabic {
+                assert!(page.contains(r#"lang="ar" dir="rtl""#));
+            }
             assert!(page.contains(r#"name="viewport""#));
             assert!(!page.contains("{{"));
             assert!(!page.contains("Login Successful"));

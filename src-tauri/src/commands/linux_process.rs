@@ -18,6 +18,44 @@ fn has_terminal(stat: &str) -> bool {
         .is_some_and(|tty| tty != 0)
 }
 
+const CHATGPT_EXECUTABLE: &str = "/usr/lib/chatgpt/ChatGPT";
+
+fn process_args<'a>(executable: &str, command: &'a str) -> Vec<&'a str> {
+    let mut fields = command.split_terminator('\0');
+    let first = fields.next().unwrap_or_default();
+    if executable == CHATGPT_EXECUTABLE && fields.clone().all(str::is_empty) {
+        // This packaged Electron client can expose its original argv as a
+        // single process title. Keep NUL boundaries for every regular argv.
+        if let Some(flattened) = first
+            .strip_prefix(CHATGPT_EXECUTABLE)
+            .filter(|tail| tail.starts_with(' '))
+        {
+            return flattened.split_ascii_whitespace().collect();
+        }
+    }
+    fields.collect()
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn is_chatgpt_root(pid: u32) -> bool {
+    if !owned_by_caller(pid) {
+        return false;
+    }
+    let dir = Path::new("/proc").join(pid.to_string());
+    if !fs::read_link(dir.join("exe")).is_ok_and(|exe| exe == Path::new(CHATGPT_EXECUTABLE)) {
+        return false;
+    }
+    fs::read(dir.join("cmdline")).is_ok_and(|bytes| {
+        let command = String::from_utf8_lossy(&bytes);
+        !command.is_empty()
+            && classify(
+                CHATGPT_EXECUTABLE,
+                &process_args(CHATGPT_EXECUTABLE, &command),
+                false,
+            ) == Kind::Active
+    })
+}
+
 fn classify(executable: &str, args: &[&str], tty: bool) -> Kind {
     let path = Path::new(executable.strip_suffix(" (deleted)").unwrap_or(executable));
     let name = path
@@ -110,7 +148,7 @@ fn scan(root: &Path, own_pid: u32, uid: u32) -> io::Result<(Vec<u32>, usize)> {
             continue;
         };
         let command = String::from_utf8_lossy(&bytes);
-        let args = command.split_terminator('\0').skip(1).collect::<Vec<_>>();
+        let args = process_args(&executable, &command);
         let tty = fs::read_to_string(dir.join("stat")).is_ok_and(|stat| has_terminal(&stat));
         match classify(&executable, &args, tty) {
             Kind::Active => active.push(pid),
@@ -220,7 +258,11 @@ mod tests {
         let uid = fs::metadata(&dir).unwrap().uid();
         for (pid, cmd) in [
             (14, "ChatGPT\0--type=renderer\0"),
-            (19, "ChatGPT\0"),
+            (
+                16,
+                "/usr/lib/chatgpt/ChatGPT --type=utility --no-sandbox\0\0\0",
+            ),
+            (19, "/usr/lib/chatgpt/ChatGPT --no-sandbox\0\0\0"),
             (99, "ChatGPT\0"),
         ] {
             let entry = dir.join(pid.to_string());
@@ -228,7 +270,7 @@ mod tests {
             symlink("/usr/lib/chatgpt/ChatGPT", entry.join("exe")).unwrap();
             fs::write(entry.join("cmdline"), cmd).unwrap();
         }
-        assert_eq!(scan(&dir, 99, uid).unwrap(), (vec![19], 1));
+        assert_eq!(scan(&dir, 99, uid).unwrap(), (vec![19], 2));
         assert_eq!(scan(&dir, 99, uid.wrapping_add(1)).unwrap(), (vec![], 0));
         fs::remove_dir_all(&dir).unwrap();
         assert!(scan(&dir, 99, uid).is_err());

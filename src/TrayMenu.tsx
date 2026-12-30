@@ -847,7 +847,7 @@ function TrayMenu() {
           onClick={() => void invokeBackend("open_main_window")}
           className="flex-1 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
         >
-          {t("Open Codex Switcher")}
+          {t("Open AI Switcher")}
         </button>
         <button
           onClick={() => void invokeBackend("quit_app")}

@@ -18,7 +18,7 @@ fn rows(store: &AccountsStore) -> Vec<Row> {
     if store.accounts.is_empty() {
         return vec![Row {
             id: "empty".into(),
-            text: crate::language::label("No accounts configured", "暂无账号").into(),
+            text: crate::language::label("No accounts configured").into(),
             checked: None,
         }];
     }

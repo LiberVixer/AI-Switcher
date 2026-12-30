@@ -336,6 +336,13 @@ fn codex_binary() -> PathBuf {
             return binary;
         }
     }
+    #[cfg(target_os = "linux")]
+    {
+        let binary = Path::new("/usr/lib/chatgpt/resources/codex");
+        if binary.is_file() {
+            return binary.into();
+        }
+    }
     // Finder-launched apps do not inherit the interactive shell's PATH.
     #[cfg(target_os = "macos")]
     for bundle in ["/Applications/ChatGPT.app", "/Applications/Codex.app"] {
@@ -373,9 +380,9 @@ pub(super) async fn prepare_reopen_recovery(verified_account: bool) -> Result<()
         .clone();
     // Recheck the last turn after close, off the async worker: a rollout can
     // change after preparation and may contain a whole conversation.
+    let home = crate::auth::get_codex_home().map_err(|e| e.to_string())?;
     let (candidates, home, mut goals) = tokio::task::spawn_blocking(move || {
         candidates.retain(StoppedSession::should_check_goal);
-        let home = crate::auth::get_codex_home().map_err(|e| e.to_string())?;
         let goals = goal_fallbacks(&candidates, &home);
         Ok::<_, String>((candidates, home, goals))
     })
@@ -669,23 +676,27 @@ async fn open_desktop_thread(id: String) -> Result<(), String> {
         command.env("CODEX_SWITCHER_THREAD_URL", &url);
         command
     };
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let mut command = tokio::process::Command::new("xdg-open");
-    // Explorer's exit status does not reliably report URL activation. On Windows,
-    // use the registered protocol handler via Start-Process and verify delivery below.
-    #[cfg(not(windows))]
-    command.arg(url);
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        command.kill_on_drop(true).output(),
-    )
-    .await
-    .map_err(|_| "Opening the conversation timed out".to_string())?
-    .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err("Could not open the conversation in Codex desktop".into());
+    #[cfg(target_os = "linux")]
+    return super::process::desktop_reopen::launch_linux_chatgpt(Some(&url))
+        .map_err(|error| error.to_string());
+
+    #[cfg(all(not(windows), not(target_os = "linux")))]
+    {
+        #[cfg(not(target_os = "macos"))]
+        let mut command = tokio::process::Command::new("xdg-open");
+        command.arg(url);
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            command.kill_on_drop(true).output(),
+        )
+        .await
+        .map_err(|_| "Opening the conversation timed out".to_string())?
+        .map_err(|error| error.to_string())?;
+        if !output.status.success() {
+            return Err("Could not open the conversation in Codex desktop".into());
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 async fn resume_goal_session<F, Fut>(
@@ -2080,6 +2091,149 @@ mod tests {
             home,
             binary,
         )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "requires an isolated PID namespace and a disposable X11 display"]
+    async fn linux_desktop_restarts_and_recovers_one_interrupted_thread() {
+        use crate::commands::process::{
+            check_codex_processes, get_codex_reopen_info, kill_codex_processes, open_codex_app,
+            reopen_closed_codex_desktop,
+        };
+        use std::{io::Write, time::Duration};
+
+        assert_eq!(
+            std::env::var("CODEX_SWITCHER_ISOLATED_TEST").as_deref(),
+            Ok("1")
+        );
+        assert_ne!(
+            std::fs::read_link("/proc/1/ns/pid")
+                .unwrap()
+                .to_string_lossy(),
+            "pid:[4026531836]",
+            "never close Codex from the host PID namespace",
+        );
+        let (_fixture, mut session, home, binary) = delivery_fixture();
+        let original_home = std::env::var_os("HOME").unwrap();
+        assert!(std::path::Path::new(&original_home)
+            .join("isolated-switcher-test")
+            .is_file());
+        std::env::set_var("CODEX_HOME", &home);
+        let sessions = home.join("sessions");
+        std::fs::create_dir(&sessions).unwrap();
+        let path = sessions.join("rollout.jsonl");
+        std::fs::rename(&session.path, &path).unwrap();
+        session.path = path.clone();
+
+        let mut accounts = crate::types::AccountsStore::default();
+        for n in 0..7 {
+            accounts
+                .accounts
+                .push(crate::types::StoredAccount::new_api_key(
+                    format!("isolated test {n}"),
+                    format!("dummy-key-{n}"),
+                ));
+        }
+        let source = accounts.accounts[0].id.clone();
+        let target = accounts.accounts[1].id.clone();
+        accounts.active_account_id = Some(source.clone());
+        crate::auth::save_accounts(&accounts).unwrap();
+        crate::auth::switch_to_account(&accounts.accounts[0]).unwrap();
+
+        open_codex_app().await.unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                let info = serde_json::to_value(get_codex_reopen_info().await.unwrap()).unwrap();
+                if info["desktop_count"] == 1
+                    && std::process::Command::new("xwininfo")
+                        .args(["-root", "-tree"])
+                        .output()
+                        .is_ok_and(|output| {
+                            String::from_utf8_lossy(&output.stdout).contains("ChatGPT")
+                        })
+                {
+                    break check_codex_processes().await.unwrap().pids[0];
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(super::prepare_codex_session_recovery().await.unwrap(), 1);
+        let closed = kill_codex_processes(Some(true), Some(false), Some(true))
+            .await
+            .unwrap();
+        assert!(
+            closed.failed_pids.is_empty(),
+            "processes left: {:?}",
+            closed.failed_pids
+        );
+        assert!(closed.killed_pids.contains(&first));
+        assert!(check_codex_processes().await.unwrap().can_switch);
+
+        crate::commands::switch_account_if_current(target.clone(), Some(source))
+            .await
+            .unwrap();
+        let after = crate::auth::load_accounts().unwrap();
+        assert_eq!(after.active_account_id, Some(target.clone()));
+        assert_eq!(
+            after
+                .accounts
+                .iter()
+                .map(|account| &account.id)
+                .collect::<Vec<_>>(),
+            accounts
+                .accounts
+                .iter()
+                .map(|account| &account.id)
+                .collect::<Vec<_>>(),
+        );
+        reopen_closed_codex_desktop(closed.reopen_token.unwrap(), None, Some(true), Some(target))
+            .await
+            .unwrap();
+        let reopened = check_codex_processes().await.unwrap();
+        assert_eq!(reopened.count, 1);
+        assert_ne!(reopened.pids[0], first);
+
+        let pending = std::mem::take(&mut *super::PENDING_RECOVERY.lock().unwrap());
+        assert_eq!(pending.sessions.len(), 1);
+        let prompt_path = home.join("queued-prompt");
+        let report = super::recover_sessions(
+            pending.sessions,
+            pending.goals,
+            &home,
+            &binary,
+            |id| {
+                let path = path.clone();
+                let prompt_path = prompt_path.clone();
+                async move {
+                    super::open_desktop_thread(id).await?;
+                    // Simulate the app-server acknowledging the queued turn.
+                    // This test must never submit a model request.
+                    let message = std::fs::read_to_string(prompt_path).unwrap();
+                    writeln!(
+                        std::fs::OpenOptions::new().append(true).open(path).unwrap(),
+                        "{}\n{}",
+                        event(json!({"type":"task_started"})),
+                        event(json!({"type":"user_message","message":message})),
+                    )
+                    .unwrap();
+                    Ok(())
+                }
+            },
+            |_| {},
+            Duration::from_secs(10),
+        )
+        .await;
+        assert_eq!(report.resumed, vec![session.id]);
+        assert_eq!(
+            std::fs::read_to_string(home.join("queue-calls")).unwrap(),
+            "queued\n"
+        );
+        println!(
+            "Linux desktop PID changed, seven isolated accounts preserved, one recovery confirmed"
+        );
     }
 
     #[cfg(unix)]

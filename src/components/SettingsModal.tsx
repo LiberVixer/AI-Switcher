@@ -7,7 +7,6 @@ import type { CodexClosePreference } from "../lib/codexClosePreference";
 import type { useCodexClosePreference } from "../hooks/useCodexClosePreference";
 import type { useDesktopReopen } from "../hooks/useDesktopReopen";
 import { Modal } from "./Modal";
-import { CHECK_FOR_UPDATES_EVENT } from "./UpdateChecker";
 import { readCarryChats, writeCarryChats } from "../lib/claudeChats";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
 import { PROVIDER_LABELS, PROVIDER_TABS } from "../lib/providers";
@@ -54,7 +53,7 @@ function CloseSettings({ appName, choices, savePreference, reopenHint, canFollow
   return (
     <>
       <label htmlFor={closeId} className="block text-sm font-medium text-gray-900 dark:text-gray-100">
-        {appName} {t("close method")}
+        {t("How to close {0}", appName)}
       </label>
       <select id={closeId} value={canFollowCodex ? close.saved ?? "" : close.preference} onChange={(event) => savePreference(() => close.savePreference((event.target.value || null) as CodexClosePreference | null))} className={SELECT_CLASS_NAME}>
         {canFollowCodex && <option value="">{t("Same as Codex")}</option>}
@@ -63,11 +62,11 @@ function CloseSettings({ appName, choices, savePreference, reopenHint, canFollow
         <option value="force">{t("Force close")}</option>
       </select>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        {t("Graceful close lets")} {appName} {t("finish cleanup. Force close stops it immediately and may lose unsaved work.")}
+        {t("A normal close lets {0} finish its work. A forced close can lose unsaved work.", appName)}
       </p>
       {reopen && <>
       <label htmlFor={reopenId} className="block text-sm font-medium text-gray-900 dark:text-gray-100">
-        {t("Reopen")} {appName} {t("after close")}
+        {t("Reopen {0} after closing", appName)}
       </label>
       <select id={reopenId} value={canFollowCodex ? reopen.saved ?? "" : reopen.preference} onChange={(event) => savePreference(() => reopen.savePreference((event.target.value || null) as DesktopReopenPreference | null))} className={SELECT_CLASS_NAME}>
         {canFollowCodex && <option value="">{t("Same as Codex")}</option>}
@@ -75,7 +74,7 @@ function CloseSettings({ appName, choices, savePreference, reopenHint, canFollow
         <option value="always">{t("Reopen desktop app")}</option>
         <option value="never">{t("Keep closed")}</option>
       </select>
-      <p className="text-sm text-gray-500 dark:text-gray-400">{reopenHint && t(reopenHint)}</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400">{reopenHint}</p>
       </>}
     </>
   );
@@ -151,11 +150,6 @@ export function SettingsModal({
     } catch {
       setCarryChatsError(true);
     }
-  };
-
-  const handleCheckForUpdates = () => {
-    window.dispatchEvent(new Event(CHECK_FOR_UPDATES_EVENT));
-    onClose();
   };
 
   const loadDisplaySettings = useCallback(async (
@@ -406,7 +400,7 @@ export function SettingsModal({
                         <option value="show_in_dock">{t("Show in Dock")}</option>
                         <option value="menu_bar_only">{t("Menu Bar Only")}</option>
                       </select>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{t("At least one of the Dock or tray icons stays visible so you can reopen Codex Switcher.")}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">{t("At least one of the Dock or tray icons stays visible so you can reopen AI Switcher.")}</p>
                     </>
                   )}
                 </>
@@ -422,13 +416,9 @@ export function SettingsModal({
                 <div className="min-w-0 flex-[1_1_12rem]">
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t("App updates")}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {appVersion ? `${t("Version")} v${appVersion}. ` : ""}{t("Checks automatically on launch and every 6 hours.")}
+                    {appVersion ? `${t("Version")} v${appVersion}. ` : ""}{t("Updates are available from the AI Switcher repository.")}
                   </p>
                 </div>
-                <button type="button" onClick={handleCheckForUpdates}
-                  className="shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 px-3 py-2 text-xs font-medium text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800">
-                  {t("Check for Updates")}
-                </button>
               </div>
             </>
           )}
@@ -439,7 +429,7 @@ export function SettingsModal({
                 appName="Codex"
                 choices={codex}
                 savePreference={savePreference}
-                reopenHint="Applies to detected Codex desktop apps on macOS and Windows. When switching accounts, the app reopens after the switch succeeds."
+                reopenHint={t("On supported Linux installations, ChatGPT reopens after a successful account switch.")}
               />
               {desktop && /Windows/i.test(navigator.userAgent) && (
                 <>
@@ -463,7 +453,7 @@ export function SettingsModal({
                 {t("Auto-resume interrupted conversations after switching")}
               </label>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {t("With desktop reopening enabled, continue recent quota-stopped conversations after switching. On macOS and Windows, also continue running chats interrupted by the restart. Finished chats and chats waiting for input are left alone. Switcher checks that each continuation starts.")}
+                {t("After switching accounts, resume recent chats stopped by the quota and chats interrupted when ChatGPT restarts. Completed chats and chats waiting for input are left alone. AI Switcher checks that each continuation starts.")}
               </p>
               <label className="flex items-start gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input type="checkbox" checked={autoSwitchEnabled} onChange={(event) => onAutoSwitchEnabledChange(event.target.checked)} disabled={!desktop} className="mt-0.5 h-4 w-4 shrink-0 accent-orange-600" />
@@ -481,7 +471,7 @@ export function SettingsModal({
                 appName="Claude"
                 choices={claude}
                 savePreference={savePreference}
-                reopenHint="Applies to Claude Desktop. When switching accounts, it reopens after the switch succeeds."
+                reopenHint={t("Applies to Claude Desktop. When switching accounts, it reopens after the switch succeeds.")}
                 canFollowCodex
               />
               <label className="flex items-start gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">

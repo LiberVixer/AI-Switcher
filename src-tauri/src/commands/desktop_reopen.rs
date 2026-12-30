@@ -12,6 +12,8 @@ use windows_window_placement::{restore_windows, WindowPlacement, WindowProcess};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum DesktopTarget {
+    #[cfg(target_os = "linux")]
+    LinuxChatGpt,
     #[cfg(any(target_os = "macos", test))]
     MacBundle(String),
     #[cfg(any(windows, test))]
@@ -29,7 +31,7 @@ pub(super) struct CapturedDesktop {
     windows_executable: String,
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows, test))]
 impl CapturedDesktop {
     fn new(pid: u32, target: DesktopTarget) -> Self {
         Self {
@@ -89,7 +91,7 @@ pub async fn get_codex_reopen_info() -> Result<CodexReopenInfo, String> {
         let pids = super::find_codex_sessions()?;
         let desktops = capture_desktops(&pids)?;
         Ok(CodexReopenInfo {
-            supported: cfg!(any(target_os = "macos", windows)),
+            supported: cfg!(any(target_os = "linux", target_os = "macos", windows)),
             desktop_count: desktops.len(),
             active_count: pids.len(),
         })
@@ -147,9 +149,32 @@ pub(super) fn capture_desktops(pids: &[u32]) -> Result<Vec<CapturedDesktop>, Str
         }
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    for &pid in pids {
+        if super::linux_process::is_chatgpt_root(pid) {
+            desktops.push(CapturedDesktop::new(pid, DesktopTarget::LinuxChatGpt));
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = (pids, &mut desktops);
     Ok(desktops)
+}
+
+#[cfg(target_os = "linux")]
+pub(in crate::commands) fn launch_linux_chatgpt(url: Option<&str>) -> std::io::Result<()> {
+    use std::process::Stdio;
+    let mut child = super::Command::new("/usr/bin/chatgpt");
+    child
+        .args(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut child = child.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -448,6 +473,8 @@ fn wait_for_desktops(
 
 fn launch_desktop(target: &DesktopTarget) -> bool {
     match target {
+        #[cfg(target_os = "linux")]
+        DesktopTarget::LinuxChatGpt => launch_linux_chatgpt(None).is_ok(),
         #[cfg(target_os = "macos")]
         DesktopTarget::MacBundle(bundle) => {
             is_codex_bundle(bundle)

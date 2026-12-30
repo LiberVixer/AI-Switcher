@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t, useLanguage } from "../i18n";
 import type { AccountInfo } from "../types";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
 import { AUTO_SWITCH_COOLDOWN_MS, AUTO_SWITCH_INTERVAL_MS, checkQuotaAutoSwitch } from "../lib/quotaAutoSwitch";
@@ -8,6 +9,7 @@ export function useQuotaAutoSwitch(options: {
   blocked: () => boolean;
   switchAccount: (target: AccountInfo, sourceId: string, reopen: boolean) => Promise<void>;
 }) {
+  useLanguage();
   const latest = useRef(options);
   latest.current = options;
   const inFlight = useRef(false);
@@ -16,7 +18,8 @@ export function useQuotaAutoSwitch(options: {
   const cancelRequested = useRef(false);
   const nextAttempt = useRef(0);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("Monitoring quota while Codex Switcher is running.");
+  const [status, setStatus] = useState("Monitoring quota while AI Switcher is running.");
+  const [statusError, setStatusError] = useState<string>();
 
   // Synchronous: a manual choice must win before React re-renders `blocked`.
   const cancelCheck = () => {
@@ -31,6 +34,7 @@ export function useQuotaAutoSwitch(options: {
       if (disposed || !latest.current.enabled || inFlight.current || latest.current.blocked() || Date.now() < nextAttempt.current) return;
       inFlight.current = true;
       cancelRequested.current = false;
+      setStatusError(undefined);
       setStatus("Checking account quota…");
       try {
         const result = await checkQuotaAutoSwitch({
@@ -55,7 +59,7 @@ export function useQuotaAutoSwitch(options: {
         setStatus(result.message);
         if (result.switched) nextAttempt.current = Date.now() + AUTO_SWITCH_COOLDOWN_MS;
       } catch (error) {
-        setStatus(`Auto-switch paused: ${String(error)}. Retrying in five minutes.`);
+        setStatusError(String(error));
         nextAttempt.current = Date.now() + AUTO_SWITCH_COOLDOWN_MS;
       } finally {
         inFlight.current = false;
@@ -68,5 +72,12 @@ export function useQuotaAutoSwitch(options: {
     return () => { disposed = true; window.clearInterval(timer); };
   }, [options.enabled]);
 
-  return { busy, switching, cancelCheck, status };
+  return {
+    busy,
+    switching,
+    cancelCheck,
+    status: statusError === undefined
+      ? t(status)
+      : t("Auto-switch paused: {0}. Retrying in five minutes.", t(statusError)),
+  };
 }

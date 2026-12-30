@@ -74,7 +74,7 @@ export async function exportFullBackupFile(passphrase: string): Promise<boolean>
     const selected = await save({
       title: t("Export Full Encrypted Account Config"),
       defaultPath: "codex-switcher-full.cswf",
-      filters: [{ name: t("Codex Switcher Full Backup"), extensions: ["cswf"] }],
+      filters: [{ name: t("AI Switcher Full Backup"), extensions: ["cswf"] }],
     });
 
     if (!selected) return false;
@@ -97,7 +97,7 @@ export async function pickFullBackupFile(): Promise<FileSource | null> {
     const selected = await open({
       multiple: false,
       title: t("Import Full Encrypted Account Config"),
-      filters: [{ name: t("Codex Switcher Full Backup"), extensions: ["cswf"] }],
+      filters: [{ name: t("AI Switcher Full Backup"), extensions: ["cswf"] }],
     });
 
     return Array.isArray(selected) ? null : selected;

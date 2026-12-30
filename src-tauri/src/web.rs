@@ -118,7 +118,7 @@ pub fn run_lan_server(host: &str, port: u16, token: Option<String>) -> anyhow::R
                 .await
                 .with_context(|| format!("Failed to bind HTTP server on {address}"))?;
             println!(
-                "Codex Switcher web server listening on http://{}",
+                "AI Switcher web server listening on http://{}",
                 listener.local_addr()?
             );
             println!("Serving static files from {}", dist_dir.display());

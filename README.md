@@ -1,108 +1,33 @@
-# Reminder: perhaps you no longer need this software
+# AI Switcher
 
-<img width="1015" height="244" alt="image" src="https://github.com/user-attachments/assets/3770389e-b2db-4b68-af1e-7bf4a5ff5ced" />
+AI Switcher is a Linux desktop app for managing personal Codex and Claude accounts and monitoring Google Antigravity quota. It forks [Lampese/Codex Switcher](https://github.com/Lampese/codex-switcher) and retains its MIT license.
 
+## Linux
 
-<p align="center">
-  <img src="src-tauri/icons/logo.svg" alt="Codex Switcher" width="128" height="128">
-</p>
+- Switch Codex accounts from the main window or the native tray. View quota, usage, reset credits and scheduled warm-ups.
+- On supported ChatGPT for Linux installs, reopen ChatGPT after switching and optionally continue interrupted Codex conversations.
+- Use Claude Code account management and Antigravity quota monitoring where the corresponding clients are available.
+- Select an interface language in Settings. Desktop menus and the local sign-in callback page are also translated.
 
-<h1 align="center">Codex Switcher</h1>
+### Install
 
-<p align="center">
-  A Desktop Application for Managing Multiple OpenAI <a href="https://github.com/openai/codex">Codex</a> Accounts, Claude Accounts (Beta) and a Google Antigravity / Gemini Account (Beta)<br>
-  Easily switch between accounts, monitor usage, schedule warm-ups, and stay in control of your quota
-</p>
+Download the `ai-switcher-deb-amd64` artifact from the latest successful [Linux build](https://github.com/LiberVixer/AI-Switcher/actions/workflows/build.yml). Extract its x86-64 `.deb` and install it on Linux Mint, Ubuntu or another compatible Debian-based distribution. The launcher appears as **AI Switcher**. Download updates from this repository.
 
-<div align="center">
+The Linux fork uses the existing Codex Switcher account store in `~/.codex-switcher`. Exit the previous switcher before launching AI Switcher so the two apps do not operate on the same active account at the same time. Keep that directory private.
 
-[![](https://dcbadge.limes.pink/api/server/4QzyJTC3S)](https://discord.gg/4QzyJTC3S)
+### Build from source
 
-</div>
+The build requires Node.js 22 or newer, pnpm and a current stable Rust toolchain. On Linux Mint or Ubuntu, use the following commands to install the dependencies and build the package.
 
-## Features
-
-- **Multi-Account Management** – Add, rename, mask, import, export, and manage multiple Codex accounts in one place
-- **Claude Accounts (Beta)** – Switch between accounts of Claude Desktop and Claude Code, keep your Claude Code chats, watch the 5-hour and weekly limits, and warm accounts up, see [Claude Accounts](#claude-accounts-beta)
-- **Antigravity (Beta)** – Watch the limits of the account signed in to Google Antigravity and warm it up by hand, automatically or at set times. Switching accounts is not available yet, see [Antigravity](#antigravity-beta)
-- **Quick Switching** – Switch between accounts from the main window, native tray menu, or tray popup while preserving rotated ChatGPT sessions
-- **Usage Stats** – View account usage stats for OAuth accounts, including lifetime tokens, daily buckets, streaks, activity insights, and top integrations
-- **Manual Reset Credits** – See available manual reset credits beside each account plan badge, with the closest expiry highlighted as it approaches
-- **Automatic Warm-Up** – Warm up one account or all accounts manually, after each 5-hour reset window, or at specific scheduled times of day
-- **System Tray Controls** – Use the tray popup to switch accounts, inspect quota and active-account stats, refresh usage, open the main window, or quit the app
-- **Startup** – In desktop settings, launch at login and start minimized to the tray are independent options. Both default to off. If the tray is hidden, startup still shows the main window.
-- **Tray Display Modes** – Show the usage next to the app icon, the usage alone, or no tray icon. On macOS and Linux, choose which apps (`GPT 88% · CLD 96% · AGY 70%`) and which limits it shows
-- **macOS Dock Control** – Keep Codex Switcher in the Dock or run it as a menu bar only app, with a first-close prompt and a tray fallback
-- **Rate-Limit Monitoring** – View real-time 5-hour session and weekly usage, reset timing, credits, and subscription expiry
-- **Blocked Switch Recovery** – Detect running Codex sessions and offer a force-close flow before retrying the account switch
-- **Conversation Recovery** – Optionally continue quota-stopped chats and running macOS and Windows chats interrupted by account switching
-- **Dual Login Mode** – Authenticate with ChatGPT OAuth or import existing `auth.json` files
-
-## Installation
-
-### Download a Release
-
-The easiest way to install Codex Switcher is from the latest GitHub release:
-
-[Download the latest release](https://github.com/Lampese/codex-switcher/releases/latest)
-
-Choose the file for your platform:
-
-- **macOS Apple Silicon:** `Codex.Switcher_*_aarch64.dmg`
-- **macOS Intel:** `Codex.Switcher_*_x64.dmg`
-- **Windows:** `Codex.Switcher_*_x64-setup.exe` or `Codex.Switcher_*_x64_en-US.msi`
-- **Linux Debian/Ubuntu:** `Codex.Switcher_*_amd64.deb`
-- **Linux AppImage:** `Codex.Switcher_*_amd64.AppImage`
-- **Linux RPM:** `Codex.Switcher-*-1.x86_64.rpm`
-
-> **macOS:** current release builds are not Apple-notarized. If macOS says the
-> app is damaged, move it to `/Applications` and remove the quarantine flag:
->
-> ```bash
-> sudo xattr -dr com.apple.quarantine "/Applications/Codex Switcher.app"
-> open "/Applications/Codex Switcher.app"
-> ```
-
-### Auto Updates
-
-Codex Switcher checks the latest GitHub release on startup. When a newer signed
-update package is available, the app shows an update prompt and can install it
-from inside the app.
-
-### Build from Source
-
-#### Prerequisites
-
-- [Node.js](https://nodejs.org/) (v18+)
-- [pnpm](https://pnpm.io/)
-- [Rust](https://rustup.rs/)
-
-```bash
-# Clone the repository
-git clone https://github.com/Lampese/codex-switcher.git
-cd codex-switcher
-
-# Install dependencies
-pnpm install
-
-# Run in development mode
-pnpm tauri dev
-
-# Build for production
-pnpm tauri build
+```sh
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+git clone https://github.com/LiberVixer/AI-Switcher.git
+cd AI-Switcher
+pnpm install --frozen-lockfile
+pnpm exec tauri build --bundles deb -- --locked
 ```
 
-> **Windows:** the `pnpm tauri` script runs through a POSIX shell wrapper
-> (`sh ./scripts/tauri.sh`) and will not work in PowerShell/CMD. Use the
-> `tauri:win` script instead: `pnpm tauri:win dev` and `pnpm tauri:win build`.
-
-The built application will be in `src-tauri/target/release/bundle/`.
-
-For Linux AppImages, use `pnpm tauri build` so the project's packaging script
-runs before signing. The AppImage uses the host's GLib, Wayland and GStreamer
-libraries with the bundled WebKit. GTK selects the session backend unless you
-set `GDK_BACKEND`. On minimal desktops, install the system GStreamer base plugins
-or use the native package to install dependencies.
+The installer is in `src-tauri/target/release/bundle/deb/`. Run `pnpm tauri dev` for development.
 
 ### Run the Dashboard in a Browser
 
@@ -153,9 +78,7 @@ up to 8 MiB into smaller requests, with one active upload at a time.
 ### OAuth in Docker or over SSH
 
 The OAuth callback normally listens on `127.0.0.1`. Switcher tries 1455,
-then 1457. If both fail, check the two reported OS errors. On Windows,
-`netsh interface ipv4 show excludedportrange protocol=tcp` lists reserved
-ranges that can cause error 10013.
+then 1457. If both fail, check the two reported OS errors.
 
 In a container, set `CODEX_SWITCHER_OAUTH_HOST=0.0.0.0` and publish
 `-p 127.0.0.1:1455:1455 -p 127.0.0.1:1457:1457`. The browser returns to
@@ -210,16 +133,14 @@ them private and never attach them to an issue.
 
 ## Interface language
 
-In Settings, choose English, Simplified Chinese, or follow the system language.
-New installations follow the system. Existing installations stay in English
-until you change the setting. The browser dashboard remembers its own choice.
+The ten languages match [YouTube Harvester](https://github.com/LiberVixer/YouTubeHarvester): English, Russian, Ukrainian, Belarusian, French, Spanish, Hindi, Simplified Chinese, Japanese and Arabic. **Settings → Language** applies immediately and remembers your choice. New installations follow the system language by default. The browser dashboard remembers its own choice.
 Changing language keeps the device’s date, number and time zone settings.
 **Time format** is independent of the interface language. Quota resets and
 credit expiry times can follow the system clock or use 12- or 24-hour time.
 
 ## Usage and Reset Credits
 
-Codex Switcher displays usage and reset information for each account.
+AI Switcher displays usage and reset information for each account.
 
 - **Rate limits** – the account card shows the current 5-hour and weekly limit
   windows, remaining percentage, reset timing, credit balance, and subscription
@@ -250,75 +171,20 @@ unconfirmed. Switcher will not submit the same credit again. Check your
 account before taking further action. If you change users or workspaces,
 review the setting and opt in again.
 
-The tray popup also includes compact active-account stats for today and
-the last 7 days, while keeping the normal rate-limit refresh flow separate.
-
 ## Claude Accounts (Beta)
 
-The **Claude** tab does for Claude accounts what the app does for Codex: switch
-between them, watch their limits and warm them up. It works with Claude Desktop
-and with Claude Code in the terminal.
+Use the **Claude** tab to switch Claude Code accounts, view their limits and schedule warm-ups. An account signed in to Claude Code on this computer appears automatically. To save another account, sign in with `claude` and `/login` in a terminal, then use **Account → + Add Account → Current Session**.
 
-> **Beta:** this part is new. If something does not work, please open an issue
-> and mention your system and whether you use Claude Desktop, Claude Code or both.
+**Import File** reads a Claude Code credentials file. It renews the sign-in, so another computer using that file may have to sign in again. Keep the file private.
 
-What works where:
-
-- **macOS and Windows** – Claude Desktop and Claude Code, from the main window and
-  the tray popup
-- **Linux** – Claude Code in the terminal, from the main window
-
-### Adding accounts
-
-An account that is signed in to Claude Desktop or Claude Code on this computer
-shows up on its own. For another one, open **Account → + Add Account**:
-
-- **Fresh Sign-In** – signs Claude Desktop out on this computer only, so that you
-  can sign in with the other account and save it. The accounts you already saved
-  stay valid.
-- **Current Session** – saves the account that is signed in right now. To add an
-  account for the terminal, run `claude` and use `/login` first. When Claude
-  Desktop and the terminal use different accounts, both are saved and the name you
-  enter goes to the one in Claude Desktop.
-- **Import File** – reads a Claude Code credentials file. Its sign-in is renewed
-  right away, so the file may stop working and another computer that uses it may
-  have to sign in again. Keep the file as safe as a password.
-
-### Switching
-
-- Select **Switch** on a card, or the account in the tray popup. This changes the
-  sign-in of Claude Desktop, of Claude Code, or of both, depending on what is
-  saved for the account. The card shows the state of each.
-- Claude Desktop has to be closed when its own sign-in changes. The app offers to
-  close it, switch, and open it again.
-- Claude Code in a terminal is never closed and does not get in the way of a
-  switch. The header counts it separately, for example
-  `1 Claude running · 1 in terminal`.
-- How Claude is closed and whether it opens again follows your choices for Codex.
-  Settings has separate ones for Claude if you want something else. It shows the options
-  of the tab that is selected.
-
-### Keeping your Claude Code chats
-
-Claude Desktop keeps the chat list of its Code tab per account. Switching Claude
-Desktop copies the list to the account you switch to, so you can go on with the
-same chats.
-
-- Titles, project paths and the conversations on this computer are then available
-  there, from all saved accounts. An account you just added gets them the next
-  time you switch to it.
-- Deleting a chat only deletes it in that account. A chat stopped by the switch
-  does not go on by itself. Projects and scheduled tasks are not copied.
-- **Keep Claude Code chats when switching Claude accounts** in Settings turns this
-  off. Chats that were copied before stay.
+Select **Switch** on an account card to switch the Claude Code sign-in. Existing Claude Code terminal processes stay open.
 
 ### Limits
 
 - Each card shows the plan, the 5-hour and weekly limits and when they reset. While
   the Claude tab is open, they are read about every five minutes and when a 5-hour
   window resets, and less often after a failed attempt.
-- On macOS and Linux, the text next to the tray icon includes the Claude account in
-  use. With a Codex and a Claude account in use, it shows the 5-hour limit of each,
+- The text next to the tray icon includes the active Claude account. With a Codex and a Claude account in use, it shows the 5-hour limit of each,
   for example `GPT 88% · CLD 96%`. Settings lets you choose other limits, and the apps
   that are shown or only the one whose tab is selected.
 - Claude does not let the app read the limits of some accounts. Their card says so.
@@ -353,29 +219,23 @@ unmodified in its documented
 the account's email and limits from the output of `agy`.
 
 - **Limits** – the 5-hour and weekly limits of the Gemini models, and of the Claude
-  and GPT models inside Antigravity. Nothing is read until you select **Read usage**,
-  or ↻ in the tray popup. After that they are read about every five minutes while the
-  tab is open.
+  and GPT models inside Antigravity. Nothing is read until you select **Read usage**
+  in the Antigravity tab. After that the app reads them about every five minutes while the tab is open.
 - **Warm-up** – by hand, automatically after each 5-hour window, or at the times you
   set. It sends one short message to a Gemini model, and to a Claude or GPT model only
   if you choose that too. Nothing is sent when the window is already open or the weekly
   limit is used up. It needs a personal Google plan.
 - **Right after a reset**, Antigravity can show an unused window as open for a while.
   Automatic warm-up then looks again every 15 minutes, for up to an hour.
-- **Tray** – on macOS and Windows, the popup shows the same limits, and reads them again
-  when they are older than five minutes. On macOS and Linux, the text next to the tray
-  icon includes Gemini's limits (`AGY`) for up to ten minutes after each reading.
-- **Close and open** – the header shows whether Antigravity is running and can close or
-  open it, on macOS and Windows.
+- **Tray** – the text next to the tray icon includes Gemini's limits (`AGY`) for up to ten minutes after each reading.
 
 ## Command line
 
-Use the main executable without opening a window. On macOS the executable is
-`/Applications/Codex Switcher.app/Contents/MacOS/codex-switcher`.
+Use the packaged `ai-switcher` executable without opening a window.
 
 ```sh
-codex-switcher list
-codex-switcher switch "Work account"
+ai-switcher list
+ai-switcher switch "Work account"
 ```
 
 `list` marks the selected Codex account with `*`. Masked names appear as
@@ -387,13 +247,13 @@ and invalid command arguments with status 2.
 ## Safe Account Switching
 
 ChatGPT can replace an OAuth refresh token after using it. Once replaced, the
-older token may no longer be accepted. Before Codex Switcher writes another
+older token may no longer be accepted. Before AI Switcher writes another
 account to `~/.codex/auth.json`, it now saves the latest tokens from the account
 that is currently active. Switching back therefore restores the current session
 instead of an older snapshot.
 
 Token refreshes and account switches are serialized so a background refresh
-cannot finish late and overwrite the account you just selected. Codex Switcher
+cannot finish late and overwrite the account you just selected. AI Switcher
 also avoids refreshing the active account while Codex or ChatGPT is running;
 close the running app before switching accounts.
 
@@ -418,32 +278,21 @@ requires a fresh sign-in.
 
 For the active account, close Codex (including terminal sessions) or switch to another account first. If Codex is signed in to a different account than the active one in Switcher, re-login is refused so that login is not overwritten. Switcher checks this again before saving so a running Codex process cannot overwrite the renewed credentials. Inactive accounts can be renewed while Codex stays open. Cancelling before the login finishes leaves the saved credentials unchanged. API-key accounts do not use this OAuth flow.
 
-On Windows, when Switcher force-closes and reopens Codex, it tries to restore the window’s position and size. Minimized windows reopen normally or maximized by default. Enable **Keep Codex minimized on restart** in Settings to keep them in the taskbar during manual and automatic switches.
+The Linux restart flow recognizes the main ChatGPT process at `/usr/lib/chatgpt/ChatGPT` for your user and reopens it via `/usr/bin/chatgpt`. Recovery reopens the original conversation ID. Other installations may still support manual switching and quota-error recovery.
 
 When a switch needs to close Codex, enable **Auto-resume interrupted conversations after switching** in Settings or the close-and-switch confirmation dialog. Recovery scans local session logs modified in
 the last 24 hours, excludes internal subagent sessions, and queues `Continue the previous task.` for up to 32
 conversations whose latest failure has the `usage_limit_exceeded` error code
 or a message beginning with “You've hit your usage limit.” It skips conversations
 already continued, completed, or cancelled, and ignores error text quoted in
-chat messages or tool output. On macOS and Windows, it also captures unfinished chats whose logs
-are open in the Codex process tree before closing. Chats waiting for input or approval
-are excluded, and log changes are rechecked before delivery. Explicit aborts are
-never resumed, even if emitted during shutdown. If Windows file ownership cannot
-be verified, Switcher reports the error before closing Codex. Platforms without
-file ownership detection retain quota-error recovery. It is off by default and requires a Codex CLI
-supporting `codex queue` and a desktop app registered for `codex://` links.
+chat messages or tool output. On supported Linux installations, it also captures unfinished chats whose logs are open in the Codex process tree before closing. Chats waiting for input or approval are excluded, and log changes are rechecked before delivery. Explicit aborts are never resumed, even if emitted during shutdown. Recovery is off by default and requires a Codex CLI supporting `codex queue`.
 Enable desktop reopening as well. After a successful reopen, Switcher opens each
 queued conversation and waits up to 60 seconds for its recovery message in a new turn;
 queue acceptance alone is not reported as success. An interrupted active Goal resumes
 when its thread opens. For a quota-limited Goal, Switcher first reactivates the existing
 Goal through Codex's app server while Desktop is closed. Switcher checks for a new Goal
 turn and reports when it cannot verify one. If Switcher cannot confirm that the
-temporary server has exited, it leaves Desktop closed. On macOS and Linux,
-a direct native Codex launch can time out or disconnect without blocking
-Desktop once the helper process group is gone. Switcher trusts native binaries
-in the standard Codex and ChatGPT application bundles and Homebrew Codex cask
-locations after resolving symlinks. Custom installs, scripts and unrecognized
-paths are treated as possible wrappers. Only possible wrappers require
+temporary server has exited, it leaves ChatGPT closed. A direct native Codex launch can time out or disconnect without blocking ChatGPT once the helper process group is gone. AI Switcher recognizes the bundled Codex executable from the supported ChatGPT installation. Custom installs, scripts and unrecognized paths are treated as possible wrappers. Only possible wrappers require
 checking for new app servers and a completed protocol exchange, because a
 wrapper can start its server outside that group. Check for a remaining server
 before reopening Desktop manually. Older Codex rollouts without turn
@@ -498,20 +347,7 @@ error. Manual switching stays available during quota checks and is blocked only 
 an automatic switch is in progress. Turning
 off cancels checks before closing starts; an already-started close/switch/reopen
 sequence finishes. Quota requests time out after 15 seconds. Keep Switcher running;
-quitting stops monitoring. On macOS 14+, background suspension is disabled for the
-main window so tray mode can keep monitoring. Hidden-window timing on older macOS
-and Windows is platform-dependent and has not been runtime-verified.
-
-## macOS Dock and Menu Bar Mode
-
-On macOS, Codex Switcher can either stay visible in the Dock or live only in the
-menu bar. The first time you close the main window, the app asks which behavior
-you want and lets you choose whether to show that prompt again.
-
-You can change the same setting later from the tray popup or from the native
-tray menu under **Dock Icon**. If you choose **Menu Bar Only**, the app keeps a
-visible tray item so you can always reopen the main window or switch back to
-Dock mode.
+quitting stops monitoring.
 
 ## Warm-Up
 
@@ -540,13 +376,6 @@ The host keeps existing desktop automatic settings. Browser-only choices
 need to be enabled again. If you previously set times locally, open **Timed**
 and choose **Use previous times** to copy them to an empty host schedule.
 Check the displayed time zone before enabling it.
-
-On macOS you can keep the machine awake with the built-in `caffeinate` command,
-which stops automatically when the app quits:
-
-```bash
-caffeinate -i -w "$(pgrep -x 'Codex Switcher')"
-```
 
 ## Disclaimer
 
@@ -578,7 +407,6 @@ pnpm version:major
 pnpm release patch
 
 # Prepare and push a release
-# The tag stores the release note for the in-app update prompt.
 pnpm release patch -- --push
 
 # For non-interactive use, pass the note explicitly.

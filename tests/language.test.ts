@@ -2,23 +2,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { formatMessage } from "../src/i18n/format.ts";
-import { languages, languageNameTag, preference, resolve } from "../src/i18n/locale.ts";
+import { direction, languages, languageNameTag, preference, resolve } from "../src/i18n/locale.ts";
 
-test("system resolves Simplified Chinese only; explicit choices win", () => {
+const expectedLanguages = ["en", "ru", "uk", "be", "fr", "es", "hi", "zh-CN", "ja", "ar"] as const;
+const catalogs = languages.filter(([code]) => code !== "en").map(([code]) => [
+  code, JSON.parse(readFileSync(`src/i18n/${code}.json`, "utf8")) as Record<string, string>,
+] as const);
+
+test("system resolves all supported languages and explicit preferences take precedence", () => {
+  assert.deepEqual(languages.map(([code]) => code), expectedLanguages);
   for (const lang of ["zh", "zh_CN", "zh-SG", "zh-Hans-HK"]) assert.equal(resolve("system", lang), "zh-CN");
   for (const lang of ["zh-TW", "zh-Hant", "zh-HK", "en", "", "bad language"]) assert.equal(resolve("system", lang), "en");
-  assert.equal(resolve("en", "zh-CN"), "en");
-  assert.equal(resolve("zh-CN", "en-US"), "zh-CN");
+  for (const [locale, code] of [
+    ["ru_RU", "ru"], ["uk-UA", "uk"], ["be-BY", "be"], ["fr-CA", "fr"], ["es-MX", "es"],
+    ["hi-IN", "hi"], ["ja-JP", "ja"], ["ar-EG", "ar"],
+  ]) assert.equal(resolve("system", locale), code);
+  for (const code of expectedLanguages) {
+    assert.equal(preference(code), code);
+    assert.equal(resolve(code, "de-DE"), code);
+    assert.equal(direction(code), code === "ar" ? "rtl" : "ltr");
+  }
   for (const value of [null, undefined, "xx", "__proto__", false]) assert.equal(preference(value), "en");
 });
 
-test("all literal translation keys have a Chinese entry", () => {
-  const catalog = JSON.parse(readFileSync("src/i18n/zh-CN.json", "utf8"));
+test("all literal translation keys and native menu labels appear in every catalog", () => {
   for (const file of readdirSync("src", { recursive: true }).filter(f => /\.tsx?$/.test(f))) {
     const source = readFileSync("src/" + file, "utf8");
     for (const m of source.matchAll(/\bt\(("(?:[^"\\]|\\.)*")(?=[,)])/g)) {
       const key = JSON.parse(m[1]);
-      assert.ok(Object.hasOwn(catalog, key) && catalog[key].length, file + ": " + key);
+      for (const [code, catalog] of catalogs) {
+        assert.ok(Object.hasOwn(catalog, key) && catalog[key].trim(), `${code}: ${file}: ${key}`);
+      }
+    }
+  }
+  for (const file of ["tray.rs", "tray/native_menu.rs", "app_menu.rs"]) {
+    const source = readFileSync("src-tauri/src/" + file, "utf8");
+    for (const m of source.matchAll(/crate::language::label\(("[^"]+")\)/g)) {
+      const key = JSON.parse(m[1]);
+      for (const [code, catalog] of catalogs) {
+        assert.ok(Object.hasOwn(catalog, key) && catalog[key].trim(), `${code}: ${file}: ${key}`);
+      }
     }
   }
 });
@@ -32,11 +55,15 @@ test("language options identify languages and scripts without regions", () => {
   assert.equal(languageNameTag("zh-CN"), "zh-Hans");
 });
 
-test("translated messages keep all placeholders", () => {
-  const catalog: Record<string, string> = JSON.parse(readFileSync("src/i18n/zh-CN.json", "utf8"));
+test("catalogs share a key set and preserve every interpolation placeholder", () => {
+  const keys = Object.keys(catalogs[0][1]).sort();
   const slots = (text: string) => (text.match(/\{\d+\}/g) ?? []).sort();
-  for (const [key, value] of Object.entries(catalog)) {
-    assert.deepEqual(slots(value), slots(key), key);
+  for (const [code, catalog] of catalogs) {
+    assert.deepEqual(Object.keys(catalog).sort(), keys, code);
+    for (const [key, value] of Object.entries(catalog)) {
+      assert.ok(value.length, `${code}: ${key}`);
+      assert.deepEqual(slots(value), slots(key), `${code}: ${key}`);
+    }
   }
 });
 

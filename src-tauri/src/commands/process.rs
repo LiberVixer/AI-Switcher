@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 mod linux_process;
 
 #[path = "desktop_reopen.rs"]
-mod desktop_reopen;
+pub(super) mod desktop_reopen;
 pub use desktop_reopen::*;
 
 #[cfg(any(windows, test))]
@@ -198,7 +198,9 @@ fn close_codex_processes_with(
             desktop_reopen::ensure_all_roots_supported(&pids, &captured)?;
             captured
         }
-    } else if reopen_desktop || (cfg!(target_os = "macos") && !force_close) {
+    } else if reopen_desktop
+        || (cfg!(any(target_os = "linux", target_os = "macos")) && !force_close)
+    {
         // Capture exact desktop identities before termination. Detection failure must
         // never prevent the existing manual close-only flow.
         capture_desktops(&pids).unwrap_or_default()
@@ -232,6 +234,23 @@ fn terminate_codex_processes(
     #[cfg(unix)]
     let targets = expand_process_targets(pids, snapshot.as_ref());
 
+    #[cfg(target_os = "linux")]
+    let desktop_pids = desktop_reopen::desktop_pids(&desktops);
+    #[cfg(target_os = "linux")]
+    let desktop_children = expand_process_targets(&desktop_pids, snapshot.as_ref())
+        .into_iter()
+        .filter(|pid| !desktop_pids.contains(pid))
+        .collect::<HashSet<_>>();
+    #[cfg(target_os = "linux")]
+    let targets: Vec<_> = targets
+        .into_iter()
+        .filter(|pid| {
+            !desktop_children.contains(pid)
+                || std::fs::read_link(format!("/proc/{pid}/exe"))
+                    .is_ok_and(|path| path.starts_with("/usr/lib/chatgpt"))
+        })
+        .collect();
+
     #[cfg(windows)]
     let targets = expand_process_targets(pids);
 
@@ -254,6 +273,12 @@ fn terminate_codex_processes(
     }
 
     for pid in targets.iter().copied() {
+        #[cfg(target_os = "linux")]
+        if !force_close && desktop_children.contains(&pid) {
+            // Let the Electron root shut down its own app-server and helpers.
+            continue;
+        }
+
         #[cfg(target_os = "macos")]
         if !force_close && desktop_processes.contains(&pid) {
             continue;
@@ -365,9 +390,14 @@ fn expand_process_targets(root_pids: &[u32], snapshot: Option<&UnixProcessSnapsh
     targets
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn recovery_process_targets() -> Result<Vec<u32>, String> {
     let (roots, _) = find_codex_processes().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "linux")]
+    let roots: Vec<_> = roots
+        .into_iter()
+        .filter(|pid| linux_process::is_chatgpt_root(*pid))
+        .collect();
     let snapshot =
         read_unix_process_snapshot().ok_or("Could not inspect Codex processes before recovery")?;
     Ok(expand_process_targets(&roots, Some(&snapshot)))
@@ -532,7 +562,15 @@ fn current_unix_uid() -> Option<u32> {
 }
 
 fn process_exists(pid: u32) -> bool {
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
+    {
+        return std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(") ")
+                .is_some_and(|(_, fields)| !fields.starts_with("Z "))
+        });
+    }
+
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         return Command::new("ps")
             .arg("-p")
@@ -1608,7 +1646,11 @@ fn open_codex_app_blocking() -> Result<(), String> {
     }
 
     #[allow(unreachable_code)]
-    Err("Opening Codex app is only supported on macOS and Windows".to_string())
+    #[cfg(target_os = "linux")]
+    return desktop_reopen::launch_linux_chatgpt(None).map_err(|error| error.to_string());
+
+    #[allow(unreachable_code)]
+    Err("Opening Codex app is not supported on this platform".to_string())
 }
 
 fn command_succeeds(command: &mut Command) -> bool {

@@ -92,7 +92,7 @@ export function CloseAppDialog({
           </div>
           {pendingName && (
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              {t("After closing {0}, Codex Switcher will switch to", appName)}{" "}
+              {t("After closing {0}, AI Switcher will switch to", appName)}{" "}
               <span className="font-medium text-gray-900 dark:text-gray-100">
                 {pendingName}
               </span>{t(".")}
