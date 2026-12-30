@@ -798,5 +798,21 @@
   "☾ Dark": "☾ 深色",
   "⚡ Warm up": "⚡ 预热",
   "⚡ Warm up all": "⚡ 全部预热",
-  "✓ Active": "✓ 当前账号"
+  "✓ Active": "✓ 当前账号",
+  "Account removed. Codex is still signed in.": "已从列表移除账号。Codex 仍处于登录状态。",
+  "Could not confirm the new profile and its limits.": "无法确认新配置及其限额。",
+  "Retry recovery": "重试恢复",
+  "Keep current login": "保留当前登录",
+  "Keep the current login and discard the pending rollback?": "保留当前登录并取消待处理的回滚？",
+  "Last check failed. Automatic switching to this profile is paused.": "上次检查失败。已暂停自动切换到此配置。",
+  "Outdated readings · {0} of {1}": "过期数据 · {0}/{1}",
+  "Keep AI Switcher backups": "保留 AI Switcher 备份",
+  "Keep all": "永久",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "始终保留最近三份备份和共享备份。保存设置和切换后清理旧备份。",
+  "Backups to delete on save · {0}": "保存时将删除的备份 · {0}",
+  "Saved": "已保存",
+  "The release changed. Check for updates again.": "发布版本已更改。请重新检查更新。",
+  "Package installation failed. Check the system package manager.": "安装失败。请检查系统包管理器。",
+  "Close Antigravity after saving your work, then try again.": "请保存工作并关闭 Antigravity，然后重试。",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity 响应超时。请检查密钥环并重试。"
 }

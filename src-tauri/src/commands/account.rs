@@ -313,6 +313,7 @@ async fn switch_account_checked(account_id: &str, guard: SwitchGuard<'_>) -> Res
 /// Remove an account
 #[tauri::command]
 pub async fn delete_account(account_id: String) -> Result<(), String> {
+    let _guard = acquire_auth_operation_lock().await.map_err(|e| e.to_string())?;
     remove_account(&account_id).map_err(|e| e.to_string())?;
     crate::auto_warmup::forget(&account_id).map_err(|e| {
         format!("Account deleted, but scheduling preferences could not be cleared: {e}")

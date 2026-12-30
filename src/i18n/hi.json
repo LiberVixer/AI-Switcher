@@ -798,5 +798,21 @@
   "☾ Dark": "अंधेरे",
   "⚡ Warm up": "गर्म हो जाओ",
   "⚡ Warm up all": "सभी को गर्म करें",
-  "✓ Active": "साथ में सक्रिय"
+  "✓ Active": "साथ में सक्रिय",
+  "Account removed. Codex is still signed in.": "खाता सूची से हट गया है। Codex में साइन इन बना हुआ है।",
+  "Could not confirm the new profile and its limits.": "नई प्रोफ़ाइल और उसकी सीमाओं की पुष्टि नहीं हो सकी।",
+  "Retry recovery": "फिर से बहाल करें",
+  "Keep current login": "मौजूदा लॉगिन रखें",
+  "Keep the current login and discard the pending rollback?": "मौजूदा लॉगिन रखें और पिछला लॉगिन बहाल करना रद्द करें?",
+  "Last check failed. Automatic switching to this profile is paused.": "पिछली जाँच विफल रही। इस प्रोफ़ाइल पर अपने आप स्विच करना रोक दिया गया है।",
+  "Outdated readings · {0} of {1}": "पुराने आँकड़े · {1} में से {0}",
+  "Keep AI Switcher backups": "AI Switcher के बैकअप रखें",
+  "Keep all": "हमेशा",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "तीन सबसे नए और सभी साझा बैकअप रखे जाते हैं। सेटिंग सहेजने और प्रोफ़ाइल बदलने पर पुराने बैकअप हट जाते हैं।",
+  "Backups to delete on save · {0}": "सहेजने पर हटने वाले बैकअप · {0}",
+  "Saved": "सहेजा गया",
+  "The release changed. Check for updates again.": "संस्करण बदल गया है। फिर से अपडेट जाँचें।",
+  "Package installation failed. Check the system package manager.": "पैकेज इंस्टॉल नहीं हुआ। सिस्टम पैकेज मैनेजर जाँचें।",
+  "Close Antigravity after saving your work, then try again.": "काम सहेजें, Antigravity बंद करें और फिर कोशिश करें।",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity ने समय पर जवाब नहीं दिया। कीरिंग जाँचें और फिर कोशिश करें।"
 }

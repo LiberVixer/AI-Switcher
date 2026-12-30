@@ -20,7 +20,7 @@ export function AppUpdates({ updates, blocked, banner = false }: Props) {
   const status = () => {
     if (installing) return t("Installing update. Complete any system authorization prompt...");
     if (checking) return t("Checking for updates...");
-    if (error) return t(error);
+    if (error) return result?.available ? t("Update available: v") + result.available + " · " + t(error) : t(error);
     if (installed) return t("Update ready. Restart to apply.");
     if (result?.available) return t("Update available: v") + result.available;
     if (result) return t("AI Switcher is up to date.");

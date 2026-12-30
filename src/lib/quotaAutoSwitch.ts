@@ -121,6 +121,7 @@ export async function runAutomaticDesktopSwitch(options: {
       async () => {
         const activeBeforeSwitch = await invoke<AccountInfo | null>("get_live_active_account_info");
         if (activeBeforeSwitch?.id !== sourceId) throw new Error("The active account changed before switching");
+        if (!isAutoSwitchEnabled()) throw new Error("Auto-switch was turned off");
         await switchAccount(accountId, sourceId);
         showToast(`Switched account after ${forceClose ? "force closing" : "closing"} Codex.`);
       },

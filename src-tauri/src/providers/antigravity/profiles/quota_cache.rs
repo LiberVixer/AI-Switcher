@@ -14,7 +14,9 @@ const SAVE_ERROR: &str = "Could not save Antigravity profile usage";
 #[derive(Deserialize, Serialize)]
 struct Reading {
     captured_at: Option<String>,
-    quota: AntigravityQuota,
+    quota: Option<AntigravityQuota>,
+    #[serde(default)]
+    failed_at: Option<i64>,
 }
 
 type Readings = BTreeMap<String, Reading>;
@@ -32,11 +34,36 @@ fn retain_profiles(readings: &mut Readings, profiles: &Profiles) {
     });
 }
 
-pub(super) fn restore(profiles: &Profiles) -> BTreeMap<String, AntigravityQuota> {
-    let Ok(dir) = get_config_dir() else { return BTreeMap::new() };
+pub(super) fn restore(profiles: &mut Profiles) {
+    let Ok(dir) = get_config_dir() else { return };
     let mut readings = load(&dir.join(FILE));
     retain_profiles(&mut readings, profiles);
-    readings.into_iter().map(|(name, reading)| (name, reading.quota)).collect()
+    for (name, reading) in readings {
+        if let Some(at) = reading.failed_at {
+            profiles.quota_failures.insert(name.clone(), at);
+        }
+        if let Some(quota) = reading.quota {
+            profiles.quota_readings.insert(name, quota);
+        }
+    }
+}
+
+pub(super) fn failed(profiles: &Profiles, name: &str) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    super::companion::remember(profiles, name, None);
+    mark_failed(&get_config_dir()?.join(FILE), profiles, name)
+}
+
+fn mark_failed(path: &Path, profiles: &Profiles, name: &str) -> Result<()> {
+    let mut readings = load(path);
+    retain_profiles(&mut readings, profiles);
+    let entry = readings.entry(name.to_owned()).or_insert_with(|| Reading {
+        captured_at: profiles.captured_at(name).map(str::to_owned),
+        quota: None,
+        failed_at: None,
+    });
+    entry.failed_at = Some(chrono::Utc::now().timestamp());
+    write_private_file(path, &serde_json::to_vec(&readings)?)
 }
 
 // Writers hold Antigravity's STATE and the existing account-store process lock.
@@ -54,7 +81,8 @@ fn save(path: &Path, profiles: &Profiles, names: &[String], quota: &AntigravityQ
     for name in names {
         readings.insert(name.clone(), Reading {
             captured_at: profiles.captured_at(name).map(str::to_owned),
-            quota: quota.clone(),
+            quota: Some(quota.clone()),
+            failed_at: None,
         });
     }
     write_private_file(path, &serde_json::to_vec(&readings)?)
@@ -108,9 +136,9 @@ mod tests {
         save(&path, &profiles, &profiles.active, &fixture("two", 400)).unwrap();
 
         let mut restored = load(&path);
-        assert_eq!(restored["one"].quota.read_at, 200);
-        assert_eq!(restored["one"].quota.windows[0].resets_at, Some(3800));
-        assert_eq!(restored["two"].quota.windows[1].resets_at, Some(500400));
+        assert_eq!(restored["one"].quota.as_ref().unwrap().read_at, 200);
+        assert_eq!(restored["one"].quota.as_ref().unwrap().windows[0].resets_at, Some(3800));
+        assert_eq!(restored["two"].quota.as_ref().unwrap().windows[1].resets_at, Some(500400));
         profiles.metadata.get_mut("one").unwrap().captured_at = Some("new capture".into());
         retain_profiles(&mut restored, &profiles);
         assert!(!restored.contains_key("one"));

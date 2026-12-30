@@ -175,6 +175,10 @@ export function useAntigravity(
     try {
       const current = await invokeBackend<AntigravityProfiles>("antigravity_change_profile", { action });
       setProfiles(current);
+      if (action.kind === "recover" || action.kind === "keep_current") {
+        setScanResult(null);
+        return true;
+      }
       if (current.quota_error) {
         if (action.kind === "remove") setProfileError(current.quota_error);
         else setError(current.quota_error);
@@ -197,7 +201,13 @@ export function useAntigravity(
         clearScanErrors(current.active);
         if (current.active.some(name => current.quota_readings?.[name])) markAntigravityUsageRead();
       }
-      if (action.kind === "auto_switch") showToast(t("Antigravity switched to the next profile with available Gemini quota."));
+      if (action.kind === "auto_switch") {
+        const verified = !current.quota_error && current.active.includes(action.name)
+          && !Object.prototype.hasOwnProperty.call(current.quota_failures ?? {}, action.name)
+          && !!current.quota_readings?.[action.name];
+        showToast(verified ? t("Antigravity switched to the next profile with available Gemini quota.")
+          : t("Could not confirm the new profile and its limits."), !verified);
+      }
       return true;
     } catch (error) {
       setProfileError(formatError(error));
@@ -205,7 +215,7 @@ export function useAntigravity(
     } finally {
       changingProfile.current = false;
       setProfileBusy(false);
-      if (action.kind === "add") void refreshProfiles();
+      void refreshProfiles();
     }
   }, [clearScanErrors, refreshProfiles, showToast]);
 
@@ -236,6 +246,7 @@ export function useAntigravity(
         }
       } catch (err) {
         setError(formatError(err));
+        if (kind === "quota" && supportsProfiles) void refreshProfiles();
       } finally {
         isRunningRef.current = false;
         setRunning(null);
@@ -263,7 +274,7 @@ export function useAntigravity(
         if (!available() || current?.active[0] !== from || current.recovery_pending) return;
         const seen = new Map(Object.entries(current.quota_readings ?? {}));
         seen.set(from, live);
-        const next = nextAntigravityProfile(current.names, current.active, seen, Date.now() / 1000);
+        const next = nextAntigravityProfile(current.names, current.active, seen, Date.now() / 1000, current.quota_failures);
         if (next) {
           lastSwitchAttempt.current = Date.now();
           void changeProfile({ kind: "auto_switch", name: next, from });

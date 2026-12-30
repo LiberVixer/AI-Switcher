@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
-use super::{list, run, Profiles};
+use super::{run, Profiles};
 use crate::providers::antigravity::{Agy, AntigravityQuota, STATE};
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -97,6 +97,16 @@ async fn switch(helper: &Path, from: &str, to: &str) -> Result<()> {
     Ok(())
 }
 
+async fn list(helper: &Path) -> Result<Profiles> {
+    let mut result = super::list(helper).await;
+    for delay in [250, 750] {
+        if result.is_ok() || CANCEL.load(Ordering::SeqCst) { break; }
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        result = super::list(helper).await;
+    }
+    result
+}
+
 pub async fn check_all(helper: &Path, progress: impl Fn(Progress)) -> Result<Scan> {
     if RUNNING.swap(true, Ordering::SeqCst) {
         bail!("An Antigravity profile check is already running");
@@ -107,7 +117,7 @@ pub async fn check_all(helper: &Path, progress: impl Fn(Progress)) -> Result<Sca
     let agy = Agy::installed()?;
     let mut state = STATE.lock().await;
     let initial = list(helper).await?;
-    if initial.recovery_pending {
+    if initial.recovery_pending || initial.scan_pending {
         bail!("Recover the previous Antigravity transaction before changing profiles");
     }
     let original = initial.active.first()
@@ -135,20 +145,17 @@ pub async fn check_all(helper: &Path, progress: impl Fn(Progress)) -> Result<Sca
         .map(|error| error.to_string());
     let cancelled = CANCEL.load(Ordering::SeqCst);
 
-    let mut final_state = list(helper).await
+    // The persistent scan journal knows both sides of the last attempted
+    // switch even if every post-switch read failed. The helper also verifies
+    // the saved profile versions before changing the live login.
+    let finished = targets.len() <= initial.active.len()
+        || run(helper, &["finish-scan", original]).await.is_ok()
+        || run(helper, &["resume"]).await.is_ok();
+    let final_state = list(helper).await
         .context("Could not verify the active Antigravity profile after the check")?;
-    if !final_state.active.contains(original) && has_profile(&final_state, current) {
-        // Only restore over a profile verified during this scan.
-        let _ = switch(helper, current, original).await;
-        final_state = list(helper).await
-            .context("Could not verify the active Antigravity profile after the check")?;
-    }
-    let restored = has_profile(&final_state, original);
-    let desktop_reopen_failed = if restored && reopen_desktop {
-        run(helper, &["finish-scan", original]).await.is_err()
-    } else {
-        false
-    };
+    let restored = has_profile(&final_state, original)
+        && final_state.captured_at(original) == initial.captured_at(original);
+    let desktop_reopen_failed = restored && reopen_desktop && !finished;
     if restored {
         if let Some(reading) = results.readings.iter().find(|reading| reading.profile == *original) {
             state.remember(&reading.quota);
@@ -197,6 +204,7 @@ async fn scan<'a>(
             if let Some(error) = change.err().map(|error| error.to_string())
                 .or_else(|| (*current != target).then(|| PROFILE_CHANGED.to_string()))
             {
+                super::quota_cache::failed(&after, target).map_err(super::quota_cache::error_message)?;
                 report_error(results, &mut step, error);
                 progress(step);
                 continue;
@@ -229,8 +237,7 @@ async fn scan<'a>(
                 results.readings.push(Reading { profile: target.to_string(), quota });
             }
             other => {
-                #[cfg(target_os = "linux")]
-                super::companion::remember(&after, target, None);
+                super::quota_cache::failed(&after, target).map_err(super::quota_cache::error_message)?;
                 report_error(results, &mut step, other.err().map_or_else(
                     || PROFILE_UNVERIFIED.to_string(), |error| error.to_string()));
             }
@@ -243,4 +250,23 @@ async fn scan<'a>(
 fn report_error(results: &mut Results, step: &mut Progress, message: String) {
     step.error = Some(message.clone());
     results.errors.push(ProfileError { profile: step.profile.clone(), message });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[tokio::test]
+async fn transient_list_error_after_switch_is_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let helper = dir.path().join("helper.py");
+    std::fs::write(&helper, r#"
+from pathlib import Path
+import json
+marker = Path(__file__).with_suffix(".failed")
+if not marker.exists():
+    marker.touch()
+    raise SystemExit(1)
+print(json.dumps(dict(names=["a", "b"], active=["b"], signed_in=True,
+                      desktop_available=True, recovery_pending=False)))
+"#).unwrap();
+    let current = list(&helper).await.unwrap();
+    assert!(has_profile(&current, "b"));
 }

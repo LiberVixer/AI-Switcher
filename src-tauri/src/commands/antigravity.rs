@@ -8,6 +8,13 @@ use crate::providers::antigravity::profiles::scan::{self, Scan};
 use crate::providers::antigravity::{self, app, AntigravityQuota, AntigravityWarmup};
 use crate::providers::types::ProviderProcessInfo;
 
+#[tauri::command]
+pub async fn antigravity_backups(app: AppHandle, days: Option<u16>, preview: bool) -> Result<serde_json::Value, String> {
+    let helper = app.path().resolve("ag-account.py", BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    profiles::backups(&helper, days, preview).await.map_err(|error| error.to_string())
+}
+
 /// Whether Google's `agy` is installed. Runs nothing.
 #[tauri::command]
 pub fn antigravity_is_installed() -> bool {

@@ -11,6 +11,7 @@ import type { useAntigravity } from "../hooks/useAntigravity";
 import { formatScheduleTime } from "../lib/clockFormat";
 import { normalizeTimedWarmupTimes } from "../lib/autoWarmup";
 import { Modal } from "./Modal";
+import { AntigravityBackups } from "./AntigravityBackups";
 import { AppUpdates } from "./AppUpdates";
 import type { useAppUpdates } from "../hooks/useAppUpdates";
 import { readCarryChats, writeCarryChats } from "../lib/claudeChats";
@@ -542,6 +543,8 @@ export function SettingsModal({
           {desktop && (
             <div id="settings-panel-antigravity" role="tabpanel" aria-labelledby="settings-tab-antigravity" hidden={settingsTab !== "antigravity"} className="space-y-4">
               <SectionHeading>{t("Antigravity Settings")}</SectionHeading>
+              {antigravity.supportsProfiles && settingsTab === "antigravity" &&
+                <AntigravityBackups disabled={profileBusy || !!antigravity.profiles?.recovery_pending} />}
               {antigravity.supportsProfiles && (
                 <div className="space-y-1">
                   <label className={CHECKBOX_LABEL}>

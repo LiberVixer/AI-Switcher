@@ -133,28 +133,37 @@ async fn installed_version() -> Result<String> {
     Ok(line.strip_prefix("installed ").context("AI Switcher is not installed")?.to_owned())
 }
 
-async fn install(version: &str) -> Result<()> {
-    // The webview can request a version, never a package path, URL, or digest.
-    let client = client()?;
-    let package = latest(&client, env!("CARGO_PKG_VERSION")).await?.context("No newer release")?;
-    ensure!(package.version == version);
-    let installed = installed_version().await?;
-    if installed == package.version {
-        return Ok(());
+const NETWORK: &str = "Could not check GitHub for updates.";
+const CHANGED: &str = "The release changed. Check for updates again.";
+const VERIFY: &str = "Could not download or verify the update.";
+const INSTALL: &str = "Package installation failed. Check the system package manager.";
+const AUTHORIZE: &str = "Update installation failed. Check system authorization and try again.";
+
+async fn install(version: &str) -> Result<(), &'static str> {
+    // Revalidate against GitHub, never trust an asset path from the webview.
+    let client = client().map_err(|_| NETWORK)?;
+    let package = latest(&client, env!("CARGO_PKG_VERSION")).await.map_err(|_| NETWORK)?.ok_or(CHANGED)?;
+    if package.version != version { return Err(CHANGED); }
+    let installed = installed_version().await.map_err(|_| INSTALL)?;
+    if installed == package.version { return Ok(()); }
+    if Version::parse(&installed).map_err(|_| INSTALL)? >= Version::parse(version).map_err(|_| CHANGED)? {
+        return Err(CHANGED);
     }
-    ensure!(Version::parse(&installed)? < Version::parse(version)?);
-    let path = cache_path()?;
-    package.download(&client, &path).await?;
-    let bytes = tokio::fs::read(&path).await?;
-    ensure!(package.matches(&bytes));
-    let staging = tempfile::tempdir_in("/var/tmp")?;
+    let path = cache_path().map_err(|_| VERIFY)?;
+    package.download(&client, &path).await.map_err(|_| VERIFY)?;
+    let bytes = tokio::fs::read(&path).await.map_err(|_| VERIFY)?;
+    if !package.matches(&bytes) { return Err(VERIFY); }
+    let staging = tempfile::tempdir_in("/var/tmp").map_err(|_| INSTALL)?;
     let file = staging.path().join(&package.asset.name);
-    tokio::fs::write(&file, bytes).await?;
-    package.verify_control(&file).await?;
+    tokio::fs::write(&file, bytes).await.map_err(|_| INSTALL)?;
+    package.verify_control(&file).await.map_err(|_| VERIFY)?;
     let result = Command::new("/usr/bin/pkexec")
         .args(["/usr/bin/apt-get", "--yes", "--no-remove", "install"])
-        .arg(&file).output().await?;
-    ensure!(result.status.success() && installed_version().await? == version);
+        .arg(&file).output().await.map_err(|_| AUTHORIZE)?;
+    if matches!(result.status.code(), Some(126 | 127)) { return Err(AUTHORIZE); }
+    if !result.status.success() || installed_version().await.map_err(|_| INSTALL)? != version {
+        return Err(INSTALL);
+    }
     let _ = tokio::fs::remove_file(path).await;
     Ok(())
 }
@@ -162,7 +171,7 @@ async fn install(version: &str) -> Result<()> {
 #[tauri::command]
 pub async fn install_app_update(version: String) -> Result<(), String> {
     let _guard = UPDATE_LOCK.lock().await;
-    install(&version).await.map_err(|_| "Update installation failed. Check system authorization and try again.".to_string())
+    install(&version).await.map_err(str::to_owned)
 }
 
 #[cfg(test)]

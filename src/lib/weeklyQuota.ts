@@ -4,6 +4,7 @@ const WEEK_MINUTES = 7 * 24 * 60;
 const WEEK_SECONDS = WEEK_MINUTES * 60;
 
 export interface WeeklyReading {
+  unverified?: boolean;
   used_percent: number | null;
   resets_at: number | null;
 }
@@ -25,6 +26,7 @@ export function codexWeeklyReading(usage?: UsageInfo): WeeklyReading | undefined
 
 export function summarizeWeeklyQuota(readings: Iterable<WeeklyReading | undefined>, now: number) {
   let accounts = 0;
+  let stale = 0;
   let totalUsed = 0;
   let nextReset: number | null = null;
   for (const reading of readings) {
@@ -34,6 +36,7 @@ export function summarizeWeeklyQuota(readings: Iterable<WeeklyReading | undefine
     totalUsed += Math.min(100, used);
 
     const reset = reading?.resets_at;
+    if (reading?.unverified || (reset != null && reset <= now)) stale++;
     if (reset != null && Number.isFinite(reset) && reset > now && (nextReset === null || reset < nextReset)) {
       nextReset = reset;
     }
@@ -43,5 +46,5 @@ export function summarizeWeeklyQuota(readings: Iterable<WeeklyReading | undefine
   const used = totalUsed / accounts;
   const timeRemaining = nextReset === null ? 1 : Math.min(1, (nextReset - now) / WEEK_SECONDS);
   const awaitingReset = used * timeRemaining;
-  return { accounts, remaining: 100 - used, elapsed: used - awaitingReset, awaitingReset, nextReset };
+  return { accounts, stale, remaining: 100 - used, elapsed: used - awaitingReset, awaitingReset, nextReset };
 }

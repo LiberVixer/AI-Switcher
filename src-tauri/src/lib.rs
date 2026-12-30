@@ -124,6 +124,12 @@ pub fn run() {
                 tray::setup(app.handle())?;
                 #[cfg(target_os = "linux")]
                 if let Ok(helper) = app.path().resolve("ag-account.py", tauri::path::BaseDirectory::Resource) {
+                    let recovery_helper = helper.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if providers::antigravity::profiles::recover_on_start(&recovery_helper).await.is_err() {
+                            eprintln!("Antigravity recovery needs attention in the profiles tab");
+                        }
+                    });
                     if let Err(error) = providers::antigravity::profiles::companion::start(helper) {
                         eprintln!("Antigravity desktop integration unavailable: {error}");
                     }
@@ -221,6 +227,7 @@ pub fn run() {
             ack_close_behavior_prompt,
             // Antigravity
             antigravity_auto,
+            commands::antigravity_backups,
             commands::antigravity_list_profiles,
             commands::antigravity_change_profile,
             commands::antigravity_check_all_profiles,

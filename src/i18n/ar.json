@@ -798,5 +798,21 @@
   "☾ Dark": "الظلام",
   "⚡ Warm up": "هكذا تسخين",
   "⚡ Warm up all": "حرارة كل شيء",
-  "✓ Active": "مع النشاط"
+  "✓ Active": "مع النشاط",
+  "Account removed. Codex is still signed in.": "أُزيل الحساب من القائمة. لا تزال جلسة Codex مفتوحة.",
+  "Could not confirm the new profile and its limits.": "تعذر تأكيد الملف الشخصي الجديد وحدوده.",
+  "Retry recovery": "إعادة محاولة الاسترداد",
+  "Keep current login": "الاحتفاظ بالجلسة الحالية",
+  "Keep the current login and discard the pending rollback?": "هل تريد الاحتفاظ بالجلسة الحالية وإلغاء الرجوع إلى الجلسة السابقة؟",
+  "Last check failed. Automatic switching to this profile is paused.": "فشل التحقق الأخير. أُوقف التبديل التلقائي إلى هذا الملف مؤقتًا.",
+  "Outdated readings · {0} of {1}": "قراءات قديمة · {0} من {1}",
+  "Keep AI Switcher backups": "الاحتفاظ بنسخ AI Switcher الاحتياطية",
+  "Keep all": "دون حد زمني",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "تُحفظ أحدث ثلاث نسخ والنسخ المشتركة دائمًا. تُحذف النسخ القديمة عند الحفظ وبعد التبديل.",
+  "Backups to delete on save · {0}": "نسخ ستُحذف عند الحفظ · {0}",
+  "Saved": "تم الحفظ",
+  "The release changed. Check for updates again.": "تغير الإصدار. تحقق من التحديثات مجددًا.",
+  "Package installation failed. Check the system package manager.": "تعذر تثبيت الحزمة. تحقق من مدير الحزم.",
+  "Close Antigravity after saving your work, then try again.": "احفظ عملك وأغلق Antigravity ثم أعد المحاولة.",
+  "Antigravity took too long to respond. Check the keyring and try again.": "انتهت مهلة Antigravity. تحقق من حلقة المفاتيح وحاول مجددًا."
 }

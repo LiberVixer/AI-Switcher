@@ -56,9 +56,11 @@ test("passed reset times preserve the measured quota and never outrank a future 
     { used_percent: null, resets_at: NOW + 100 },
     undefined,
   ];
+  assert.equal(summarizeWeeklyQuota(readings, NOW)?.stale, 1);
+  assert.equal(summarizeWeeklyQuota([{ ...readings[1]!, unverified: true }], NOW)?.stale, 1);
   assert.equal(summarizeWeeklyQuota(readings, NOW)?.nextReset, NOW + DAY);
   assert.deepEqual(summarizeWeeklyQuota(readings, NOW + DAY), {
-    accounts: 2, remaining: 25, elapsed: 0, awaitingReset: 75, nextReset: null,
+    accounts: 2, stale: 2, remaining: 25, elapsed: 0, awaitingReset: 75, nextReset: null,
   });
   assert.equal(summarizeWeeklyQuota([{ used_percent: NaN, resets_at: NOW }], NOW), null);
 });

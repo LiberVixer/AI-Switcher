@@ -22,6 +22,12 @@ pub struct Profiles {
     signed_in: bool,
     desktop_available: bool,
     recovery_pending: bool,
+    #[serde(default)]
+    scan_pending: bool,
+    #[serde(default)]
+    removal_pending: bool,
+    #[serde(skip_deserializing)]
+    quota_failures: BTreeMap<String, i64>,
     #[serde(skip_deserializing)]
     quota_readings: BTreeMap<String, AntigravityQuota>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -34,7 +40,8 @@ impl Profiles {
     }
 
     pub fn with_saved_quotas(mut self) -> Self {
-        self.quota_readings = quota_cache::restore(&self);
+        quota_cache::restore(&mut self);
+        self.recovery_pending |= self.scan_pending;
         self
     }
 
@@ -49,6 +56,8 @@ struct ProfileMetadata {
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
+    Recover,
+    KeepCurrent,
     Switch { name: String },
     AutoSwitch { name: String, from: String },
     #[serde(skip)]
@@ -62,13 +71,23 @@ async fn run(helper: &Path, args: &[&str]) -> Result<Vec<u8>> {
     if !cfg!(target_os = "linux") {
         bail!("Antigravity profiles are available only on Linux");
     }
-    let output = tokio::process::Command::new("/usr/bin/python3")
+    let read_only = args.first() == Some(&"profiles-json");
+    // The helper journals scan steps, session writes and removals before mutation.
+    let command = tokio::process::Command::new("/usr/bin/python3")
+        .kill_on_drop(true)
         .arg(helper)
         .args(args)
         .stdin(Stdio::null())
-        .output()
-        .await
+        .output();
+    let output = tokio::time::timeout(Duration::from_secs(if read_only { 20 } else { 120 }), command)
+        .await.context("Antigravity took too long to respond. Check the keyring and try again.")?
         .context("Could not run the Antigravity profile helper")?;
+    if output.status.code() == Some(4) {
+        bail!("Antigravity took too long to respond. Check the keyring and try again.");
+    }
+    if output.status.code() == Some(3) {
+        bail!("Close Antigravity after saving your work, then try again.");
+    }
     if !output.status.success() {
         // The helper may quote backend diagnostics. Keep those out of the webview.
         bail!("Antigravity profile operation failed. Check the desktop app and GNOME Keyring.");
@@ -81,14 +100,44 @@ pub async fn list(helper: &Path) -> Result<Profiles> {
     serde_json::from_slice(&output).context("Could not read the Antigravity profile list")
 }
 
+pub async fn backups(helper: &Path, days: Option<u16>, preview: bool) -> Result<serde_json::Value> {
+    let _guard = STATE.lock().await;
+    if !preview { super::claim_accounts()?; }
+    let value = days.map(|d| d.to_string()).unwrap_or_else(|| "current".into());
+    let data = run(helper, &["backups", &value, if preview { "preview" } else { "apply" }]).await?;
+    Ok(serde_json::from_slice(&data)?)
+}
+
+pub async fn recover_on_start(helper: &Path) -> Result<()> {
+    let _guard = STATE.lock().await;
+    if scan::is_running() { return Ok(()); }
+    let dir = dirs::home_dir().context("No home directory")?.join(".local/state/antigravity-account-switcher");
+    if ["ai-scan.json", "active-transaction.json", "ai-remove.json"].iter().any(|file| dir.join(file).exists()) {
+        super::claim_accounts()?;
+        run(helper, &["resume"]).await?;
+    }
+    Ok(())
+}
+
 pub async fn read_quota(helper: &Path) -> Result<AntigravityQuota> {
     super::claim_accounts()?;
     let mut state = STATE.lock().await;
     let before = list(helper).await?;
+    anyhow::ensure!(!before.scan_pending, "Recover the previous Antigravity transaction before changing profiles");
     read_selected_quota(helper, &before, &mut state).await
 }
 
 async fn read_selected_quota(helper: &Path, before: &Profiles, state: &mut State) -> Result<AntigravityQuota> {
+    let result = read_selected_inner(helper, before, state).await;
+    if result.is_err() && !before.recovery_pending {
+        for name in &before.active {
+            quota_cache::failed(before, name).map_err(quota_cache::error_message)?;
+        }
+    }
+    result
+}
+
+async fn read_selected_inner(helper: &Path, before: &Profiles, state: &mut State) -> Result<AntigravityQuota> {
     anyhow::ensure!(!before.recovery_pending, "Recover the previous Antigravity transaction before changing profiles");
     let read = Agy::installed()?.quota_with(&["--no-server", "usage", "--json"]).await;
     let quota = match read {
@@ -122,8 +171,13 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
     // The CLI uses the same desktop sign-in. Wait for any running quota check
     // or warm-up before changing it, and discard readings from the old account.
     let mut state = super::STATE.lock().await;
+    if matches!(action, Action::Recover | Action::KeepCurrent) {
+        state.forget();
+        run(helper, &[if matches!(action, Action::Recover) { "resume" } else { "keep-current" }]).await?;
+        return list(helper).await;
+    }
     let profiles = list(helper).await?;
-    if profiles.recovery_pending {
+    if profiles.recovery_pending || profiles.scan_pending {
         bail!("Recover the previous Antigravity transaction before changing profiles");
     }
     if let Action::Remove { name } = &action {
@@ -147,6 +201,7 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
                 bail!("Save the current Antigravity account before switching");
             }
             let mut args = vec!["switch", name, "--close", "--launch", "--require-saved"];
+            if matches!(action, Action::Switch { .. }) { args.push("--graceful-only"); }
             if let Action::CompanionSwitch { from, captured_at, .. } = &action {
                 if scan::is_running() || profiles.active.first() != from.as_ref()
                     || profiles.active.len() > 1 || profiles.active.contains(name)
@@ -160,7 +215,19 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
                 }
             }
             if let Action::AutoSwitch { from, .. } = &action {
-                if !profiles.active.contains(from) || profiles.active.contains(name) {
+                let mut latest = list(helper).await?.with_saved_quotas();
+                let now = chrono::Utc::now().timestamp();
+                let reading = latest.quota_readings.remove(name);
+                if latest.quota_failures.contains_key(name)
+                    || !reading.is_some_and(|q| {
+                        q.email.is_some() && (0..=1800).contains(&now.saturating_sub(q.read_at))
+                            && ["Gemini-5h", "Gemini-Weekly"].iter().all(|id| {
+                                q.windows.iter().any(|w| w.id == *id && (0.0..99.5).contains(&w.used_percent)
+                                    && w.resets_at.is_none_or(|reset| reset > now))
+                            })
+                    })
+                    || latest.captured_at(name) != profiles.captured_at(name)
+                    || !profiles.active.contains(from) || profiles.active.contains(name) {
                     bail!("The active Antigravity profile changed");
                 }
                 let quota = super::Agy::installed()?.read(&mut state).await?;
@@ -168,7 +235,8 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
                     bail!("Gemini usage is below the switching threshold");
                 }
                 // Recheck local identity after agy finishes in case the user signed in meanwhile.
-                if !list(helper).await?.active.contains(from) {
+                let confirmed = list(helper).await?;
+                if !confirmed.active.contains(from) || confirmed.captured_at(name) != profiles.captured_at(name) {
                     bail!("The active Antigravity profile changed");
                 }
                 args.extend(["--graceful-only", "--from-profile", from]);
@@ -197,7 +265,7 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
             }
             vec!["prepare-login"]
         }
-        Action::Remove { .. } => unreachable!("handled without changing the current sign-in"),
+        Action::Recover | Action::KeepCurrent | Action::Remove { .. } => unreachable!("handled without changing the current sign-in"),
     };
     state.forget();
     state.failed_at = None;
@@ -205,7 +273,7 @@ pub async fn change(helper: &Path, action: Action) -> Result<Profiles> {
     let mut current = list(helper).await?;
     let switched_to = match &action {
         Action::Switch { name } | Action::AutoSwitch { name, .. } | Action::CompanionSwitch { name, .. } => Some(name),
-        Action::Save { .. } | Action::Remove { .. } | Action::Add => None,
+        _ => None,
     };
     if let Some(name) = switched_to.filter(|name| current.active.contains(name) && super::is_installed()) {
         if matches!(action, Action::CompanionSwitch { .. }) {

@@ -798,5 +798,21 @@
   "☾ Dark": "Tome noir",
   "⚡ Warm up": "Le chauffage",
   "⚡ Warm up all": "chauffer tous",
-  "✓ Active": "Avec actif"
+  "✓ Active": "Avec actif",
+  "Account removed. Codex is still signed in.": "Compte retiré. La session Codex reste ouverte.",
+  "Could not confirm the new profile and its limits.": "Impossible de confirmer le nouveau profil et ses limites.",
+  "Retry recovery": "Réessayer la restauration",
+  "Keep current login": "Garder la session actuelle",
+  "Keep the current login and discard the pending rollback?": "Garder la session actuelle et annuler le retour à la précédente ?",
+  "Last check failed. Automatic switching to this profile is paused.": "Échec du dernier contrôle. Le passage automatique à ce profil est suspendu.",
+  "Outdated readings · {0} of {1}": "Mesures obsolètes · {0} sur {1}",
+  "Keep AI Switcher backups": "Conserver les sauvegardes AI Switcher",
+  "Keep all": "Sans limite",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "Les trois dernières copies et les sauvegardes partagées sont conservées. Les anciennes copies sont supprimées à l’enregistrement et après chaque changement.",
+  "Backups to delete on save · {0}": "Copies à supprimer à l’enregistrement · {0}",
+  "Saved": "Enregistré",
+  "The release changed. Check for updates again.": "La version a changé. Relancez la recherche de mises à jour.",
+  "Package installation failed. Check the system package manager.": "Échec de l’installation. Vérifiez le gestionnaire de paquets.",
+  "Close Antigravity after saving your work, then try again.": "Enregistrez votre travail, fermez Antigravity et réessayez.",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Délai dépassé. Vérifiez le trousseau de clés et réessayez."
 }

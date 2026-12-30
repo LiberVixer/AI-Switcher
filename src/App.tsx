@@ -470,9 +470,11 @@ function App() {
   const handleDelete = async (accountId: string) => {
     if (!confirmAccountRemoval(accountId)) return;
     try {
+      const wasActive = accounts.some(a => a.id === accountId && a.is_active);
       await deleteAccount(accountId);
+      if (wasActive) showWarmupToast(t("Account removed. Codex is still signed in."));
     } catch (err) {
-      console.error("Failed to delete account:", err);
+      showWarmupToast(formatWarmupError(err), true);
     }
   };
 
@@ -1279,8 +1281,11 @@ function App() {
   const compactAccounts = isAntigravity || activeProvider === "codex";
   const weeklyReadings = isAntigravity
     ? (antigravity.profiles?.names.length
-      ? antigravity.profiles.names.map(name => antigravity.profileReadings.get(name))
-      : [antigravity.quota]).map(quota => quota?.windows.find(({ id }) => id === "Gemini-Weekly"))
+      ? antigravity.profiles.names.map(name => {
+          const weekly = antigravity.profileReadings.get(name)?.windows.find(({ id }) => id === "Gemini-Weekly");
+          return weekly && { ...weekly, unverified: Object.prototype.hasOwnProperty.call(antigravity.profiles?.quota_failures ?? {}, name) };
+        })
+      : [antigravity.quota?.windows.find(({ id }) => id === "Gemini-Weekly")])
     : activeProvider === "codex"
       ? accounts.filter(account => account.auth_mode === "chat_g_p_t").map(account => codexWeeklyReading(account.usage))
       : null;

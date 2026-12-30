@@ -798,5 +798,21 @@
   "☾ Dark": "Тобто темно",
   "⚡ Warm up": "Тепло вгору",
   "⚡ Warm up all": "Тепло всім",
-  "✓ Active": "Активні"
+  "✓ Active": "Активні",
+  "Account removed. Codex is still signed in.": "Обліковий запис видалено зі списку. Вхід у Codex збережено.",
+  "Could not confirm the new profile and its limits.": "Не вдалося підтвердити новий профіль і його ліміти.",
+  "Retry recovery": "Повторити відновлення",
+  "Keep current login": "Залишити поточний обліковий запис",
+  "Keep the current login and discard the pending rollback?": "Залишити поточний обліковий запис і скасувати повернення до попереднього?",
+  "Last check failed. Automatic switching to this profile is paused.": "Остання перевірка не вдалася. Автоперехід на цей профіль призупинено.",
+  "Outdated readings · {0} of {1}": "Застарілі дані · {0} з {1}",
+  "Keep AI Switcher backups": "Зберігати копії AI Switcher",
+  "Keep all": "Безстроково",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "Три останні копії та спільний архів зберігаються. Старі копії видаляються під час збереження та після перемикання.",
+  "Backups to delete on save · {0}": "Буде видалено копій · {0}",
+  "Saved": "Збережено",
+  "The release changed. Check for updates again.": "Випуск змінився. Перевірте оновлення ще раз.",
+  "Package installation failed. Check the system package manager.": "Не вдалося встановити пакунок. Перевірте менеджер пакунків.",
+  "Close Antigravity after saving your work, then try again.": "Збережіть роботу, закрийте Antigravity та повторіть спробу.",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не відповіла вчасно. Перевірте в’язку ключів і повторіть спробу."
 }

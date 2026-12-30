@@ -153,7 +153,9 @@ export interface AntigravityProfiles {
   signed_in: boolean;
   desktop_available: boolean;
   recovery_pending: boolean;
+  removal_pending?: boolean;
   quota_readings?: Record<string, AntigravityQuota>;
+  quota_failures?: Record<string, number>;
   quota_error?: string;
 }
 
@@ -176,6 +178,7 @@ export interface AntigravityProfileScan {
 }
 
 export type AntigravityProfileAction =
+  | { kind: "recover" | "keep_current" }
   | { kind: "switch" | "save" | "remove"; name: string }
   | { kind: "auto_switch"; name: string; from: string }
   | { kind: "add" };

@@ -19,7 +19,8 @@ jobs:
           node-version: '22'
       - name: Test Linux desktop and CLI process detection
         run: |
-          rustc --edition=2021 --test src-tauri/src/commands/linux_process.rs -o "$RUNNER_TEMP/linux-process-tests"
+          # Compile as a module so pub(super) has the same meaning as in the app.
+          echo '#[path = "src-tauri/src/commands/linux_process.rs"] mod linux_process;' | rustc --edition=2021 --test - -o "$RUNNER_TEMP/linux-process-tests"
           "$RUNNER_TEMP/linux-process-tests"
       - name: Test GTK module filtering
         run: |

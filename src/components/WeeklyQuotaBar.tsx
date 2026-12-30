@@ -32,9 +32,11 @@ export function WeeklyQuotaBar({ readings }: { readings: (WeeklyReading | undefi
       month: "short", day: "numeric", ...clockOptions(),
     }),
   ].join(" · ");
-  const details = [t("{0}% left", percentages.format(quota.remaining)), reset].join(" · ");
+  const warning = quota.stale ? t("Outdated readings · {0} of {1}", quota.stale, quota.accounts) : "";
+  const details = [t("{0}% left", percentages.format(quota.remaining)), reset, warning].filter(Boolean).join(" · ");
   const label = t("Weekly quota across {0} accounts", quota.accounts);
   return (
+    <>
     <div
       dir="ltr"
       role="meter"
@@ -50,5 +52,7 @@ export function WeeklyQuotaBar({ readings }: { readings: (WeeklyReading | undefi
       <div aria-hidden="true" className="shrink-0 bg-blue-500" style={{ width: `${quota.elapsed}%` }} />
       <div aria-hidden="true" className="shrink-0 bg-gray-300 dark:bg-gray-700" style={{ width: `${quota.awaitingReset}%` }} />
     </div>
+    {warning && <p role="status" className="mt-1 text-right text-xs text-amber-700 dark:text-amber-300">{warning}</p>}
+    </>
   );
 }

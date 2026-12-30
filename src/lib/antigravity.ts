@@ -18,6 +18,7 @@ export function nextAntigravityProfile(
   active: string[],
   seen: ReadonlyMap<string, AntigravityQuota>,
   now: number,
+  failed: Readonly<Record<string, number>> = {},
 ): string | undefined {
   const current = seen.get(active[0]);
   const gemini = (quota: AntigravityQuota) => quota.windows.filter(window => window.id.startsWith("Gemini-"));
@@ -25,7 +26,7 @@ export function nextAntigravityProfile(
       !gemini(current).some(window => window.used_percent >= GEMINI_FULL)) return;
   const start = names.indexOf(active[0]) + 1;
   return [...names.slice(start), ...names.slice(0, start)].find(name => {
-    if (active.includes(name)) return false;
+    if (active.includes(name) || Object.prototype.hasOwnProperty.call(failed, name)) return false;
     const quota = seen.get(name);
     if (!quota?.email || quota.email === current.email || now - quota.read_at > CONFIRMED_FOR_SECONDS) return false;
     const windows = gemini(quota);

@@ -38,6 +38,8 @@ test("auto-switch considers only another recently confirmed Gemini profile", () 
     ["available", quota("e@example.com", 40)],
   ]);
   assert.equal(nextAntigravityProfile(names, ["active"], seen, now), "available");
+  assert.equal(nextAntigravityProfile(names, ["active"], seen, now, { available: now }), "first");
+  assert.equal(nextAntigravityProfile(names, ["active"], seen, now, { available: now, first: now }), undefined);
   seen.delete("available");
   assert.equal(nextAntigravityProfile(names, ["active"], seen, now), "first");
   seen.set("active", quota("b@example.com", 40));

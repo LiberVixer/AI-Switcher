@@ -798,5 +798,21 @@
   "☾ Dark": "Тёмныя",
   "⚡ Warm up": "Загрэміць",
   "⚡ Warm up all": "Усё гаряць",
-  "✓ Active": "Актыўная"
+  "✓ Active": "Актыўная",
+  "Account removed. Codex is still signed in.": "Акаўнт выдалены са спіса. Уваход у Codex захаваны.",
+  "Could not confirm the new profile and its limits.": "Не ўдалося пацвердзіць новы профіль і яго ліміты.",
+  "Retry recovery": "Паўтарыць аднаўленне",
+  "Keep current login": "Пакінуць бягучы акаўнт",
+  "Keep the current login and discard the pending rollback?": "Пакінуць бягучы акаўнт і скасаваць вяртанне да папярэдняга?",
+  "Last check failed. Automatic switching to this profile is paused.": "Апошняя праверка не ўдалася. Аўтапераход на гэты профіль прыпынены.",
+  "Outdated readings · {0} of {1}": "Састарэлыя даныя · {0} з {1}",
+  "Keep AI Switcher backups": "Захоўваць копіі AI Switcher",
+  "Keep all": "Бестэрмінова",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "Тры апошнія копіі і агульны архіў захоўваюцца. Старыя копіі выдаляюцца пры захаванні і пасля пераключэння.",
+  "Backups to delete on save · {0}": "Будзе выдалена копій · {0}",
+  "Saved": "Захавана",
+  "The release changed. Check for updates again.": "Версія змянілася. Праверце абнаўленні яшчэ раз.",
+  "Package installation failed. Check the system package manager.": "Не ўдалося ўсталяваць пакет. Праверце менеджар пакетаў.",
+  "Close Antigravity after saving your work, then try again.": "Захавайце працу, закрыйце Antigravity і паўтарыце спробу.",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не адказала своечасова. Праверце звязку ключоў і паўтарыце спробу."
 }

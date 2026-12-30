@@ -114,7 +114,7 @@ pub(super) fn remember(profiles: &Profiles, name: &str, quota: Option<&Antigravi
 }
 
 fn can_switch(profiles: &Profiles) -> bool {
-    profiles.desktop_available && !profiles.recovery_pending
+    profiles.desktop_available && !profiles.recovery_pending && !profiles.scan_pending
         && if profiles.signed_in { profiles.active.len() == 1 } else { profiles.active.is_empty() }
 }
 

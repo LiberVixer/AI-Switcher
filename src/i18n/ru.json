@@ -798,5 +798,21 @@
   "☾ Dark": "☾ Тёмная",
   "⚡ Warm up": "⚡ Прогреть аккаунт",
   "⚡ Warm up all": "⚡ Прогрев аккаунтов",
-  "✓ Active": "✓ Активный"
+  "✓ Active": "✓ Активный",
+  "Account removed. Codex is still signed in.": "Аккаунт удалён из списка. Вход в Codex сохранён.",
+  "Could not confirm the new profile and its limits.": "Не удалось подтвердить новый профиль и его лимиты.",
+  "Retry recovery": "Повторить восстановление",
+  "Keep current login": "Оставить текущий аккаунт",
+  "Keep the current login and discard the pending rollback?": "Оставить текущий аккаунт и отменить возврат к предыдущему?",
+  "Last check failed. Automatic switching to this profile is paused.": "Последняя проверка не удалась. Автопереход на этот профиль приостановлен.",
+  "Outdated readings · {0} of {1}": "Устаревшие данные · {0} из {1}",
+  "Keep AI Switcher backups": "Хранить копии AI Switcher",
+  "Keep all": "Бессрочно",
+  "The three newest copies and shared backups are always kept. Older copies are cleaned up on save and after switches.": "Три последние копии и общий архив сохраняются. Старые копии удаляются при сохранении настройки и после переключения профилей.",
+  "Backups to delete on save · {0}": "Копий к удалению при сохранении · {0}",
+  "Saved": "Сохранено",
+  "The release changed. Check for updates again.": "На GitHub вышла другая версия. Проверьте обновления ещё раз.",
+  "Package installation failed. Check the system package manager.": "Не удалось установить пакет. Проверьте системный менеджер пакетов.",
+  "Close Antigravity after saving your work, then try again.": "Сохраните работу, закройте Antigravity и повторите попытку.",
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не ответила вовремя. Проверьте связку ключей и повторите попытку."
 }

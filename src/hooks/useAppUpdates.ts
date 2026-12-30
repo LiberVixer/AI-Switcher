@@ -1,17 +1,10 @@
+import { failedCheck, updateDue, type UpdateCheck as Check } from "../lib/updateSchedule";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appVersion } from "../lib/buildInfo";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
 
 const DAILY = "ai-switcher-daily-updates";
 const LAST_CHECK = "ai-switcher-update-result";
-const DAY = 24 * 60 * 60 * 1000;
-
-interface Check {
-  at: number;
-  current: string;
-  available: string | null;
-  error?: string;
-}
 
 function previousCheck(): Check | null {
   try {
@@ -38,32 +31,36 @@ export function useAppUpdates() {
     busy.current = true;
     setPhase("checking");
     setInstallError(null);
-    const next: Check = { at: Date.now(), current: appVersion, available: null };
+    let next: Check;
     try {
-      next.available = await invokeBackend<string | null>("check_app_update");
+      const available = await invokeBackend<string | null>("check_app_update");
+      const at = Date.now();
+      next = { at, current: appVersion, available, lastSuccess: at };
     } catch (error) {
-      next.error = String(error);
+      next = failedCheck(result, appVersion, Date.now(), String(error));
     } finally {
-      setResult(next);
       setHidden(false);
       setPhase("idle");
       busy.current = false;
     }
-    localStorage.setItem(LAST_CHECK, JSON.stringify(next));
-  }, [supported]);
+    setResult(next);
+    try { localStorage.setItem(LAST_CHECK, JSON.stringify(next)); } catch { /* Retry in memory. */ }
+  }, [supported, result]);
 
   useEffect(() => {
     if (!supported || !daily || phase !== "idle") return;
     const whenDue = () => {
-      const elapsed = Date.now() - (result?.at ?? 0);
-      if (elapsed < 0 || elapsed >= DAY) void check();
+      if (updateDue(result, Date.now())) void check();
     };
+    const online = () => { if (result?.error) void check(); else whenDue(); };
     whenDue();
     const timer = window.setInterval(whenDue, 60_000);
     window.addEventListener("focus", whenDue);
+    window.addEventListener("online", online);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", whenDue);
+      window.removeEventListener("online", online);
     };
   }, [check, daily, phase, result, supported]);
 
@@ -94,7 +91,7 @@ export function useAppUpdates() {
 
   return {
     supported, daily, result, phase, check, install, restart,
-    error: installError ?? result?.error,
+    error: installError ?? (phase === "installed" ? undefined : result?.error),
     showBanner: supported && !hidden && !!result?.available,
     hide: () => setHidden(true),
     changeDaily: (value: boolean) => {

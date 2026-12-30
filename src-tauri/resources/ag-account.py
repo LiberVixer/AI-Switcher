@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
@@ -44,6 +45,11 @@ BACKUP_DIR = STATE_DIR / "backups"
 METADATA_PATH = DATA_DIR / "profiles.json"
 JOURNAL_PATH = STATE_DIR / "active-transaction.json"
 
+SCAN_PATH = STATE_DIR / "ai-scan.json"
+REMOVE_PATH = STATE_DIR / "ai-remove.json"
+RETENTION_PATH = STATE_DIR / "ai-retention.json"
+AI_BACKUPS = BACKUP_DIR / "ai-switcher"
+
 PROFILE_APP = "antigravity-account-switcher"
 RECOVERY_APP = "antigravity-account-switcher-recovery"
 OFFICIAL_SERVICE = "gemini"
@@ -64,6 +70,23 @@ DB_KEYS = (
 
 class SwitcherError(RuntimeError):
     pass
+
+
+class DesktopBusy(SwitcherError):
+    pass
+
+
+def sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def forget_file(path: Path) -> None:
+    path.unlink(missing_ok=True)
+    sync_directory(path.parent)
 
 
 def secure_layout() -> None:
@@ -101,6 +124,7 @@ def atomic_json_write(path: Path, data: Any) -> None:
             os.fsync(stream.fileno())
         os.chmod(temporary, 0o600)
         os.replace(temporary, path)
+        sync_directory(path.parent)
     finally:
         try:
             os.unlink(temporary)
@@ -125,7 +149,7 @@ def load_metadata() -> dict[str, Any]:
 
 
 def secret_tool(args: list[str], secret: bytes | None = None, allow_missing: bool = False,
-                strict_missing: bool = False) -> bytes | None:
+                strict_missing: bool = True) -> bytes | None:
     try:
         result = subprocess.run(
             ["secret-tool", *args],
@@ -133,6 +157,7 @@ def secret_tool(args: list[str], secret: bytes | None = None, allow_missing: boo
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             check=False,
+            timeout=8,
         )
     except FileNotFoundError as exc:
         raise SwitcherError("secret-tool is not installed") from exc
@@ -255,32 +280,23 @@ def wait_until_stopped(timeout: float) -> bool:
     return not matching_processes()
 
 
-def stop_app(allow_force: bool = True) -> bool:
+def stop_app() -> bool:
     processes = matching_processes()
     if not processes:
         return False
     main_processes = [
-        item
-        for item in processes
+        item for item in processes
         if item[1][0] == str(APP_EXE) and not any(arg.startswith("--type=") for arg in item[1][1:])
     ]
     signal_processes(main_processes or processes, signal.SIGTERM)
-    if wait_until_stopped(12):
-        return True
-    if not allow_force:
-        raise SwitcherError("Antigravity did not close in time")
-    signal_processes(matching_processes(), signal.SIGTERM)
-    if wait_until_stopped(4):
-        return True
-    signal_processes(matching_processes(), signal.SIGKILL)
-    if not wait_until_stopped(2):
-        raise SwitcherError("Could not stop all Antigravity processes")
+    if not wait_until_stopped(12):
+        raise DesktopBusy("Antigravity did not close in time")
     return True
 
 
 def require_stopped() -> None:
     if process_is_running():
-        raise SwitcherError("Antigravity is running. Close it before capture, switch or recovery.")
+        raise DesktopBusy("Antigravity is running. Close it before capture, switch or recovery.")
 
 
 def db_connection(read_only: bool = False) -> sqlite3.Connection:
@@ -428,7 +444,10 @@ def profile_store(name: str, envelope: dict[str, Any]) -> None:
 
 
 def backup_database(identifier: str) -> Path:
-    destination = BACKUP_DIR / f"state-before-{identifier}.vscdb"
+    if AI_BACKUPS.is_symlink():
+        raise SwitcherError("Unexpected backup directory")
+    AI_BACKUPS.mkdir(mode=0o700, exist_ok=True)
+    destination = AI_BACKUPS / f"state-before-{identifier}.vscdb"
     if destination.exists():
         raise SwitcherError(f"Backup already exists: {destination}")
     source = db_connection(read_only=True)
@@ -440,6 +459,48 @@ def backup_database(identifier: str) -> Path:
         source.close()
     destination.chmod(0o600)
     return destination
+
+
+def retention_days() -> int:
+    return load_json(RETENTION_PATH, {"days": 30})["days"]
+
+
+def prune_backups(days: int, apply: bool) -> int:
+    if days not in (0, 7, 30, 90):
+        raise SwitcherError("Invalid retention period")
+    if not days or any(p.exists() for p in (JOURNAL_PATH, SCAN_PATH, REMOVE_PATH)):
+        return 0
+    # The shared parent also holds snapshots from the standalone switcher.
+    if AI_BACKUPS.is_symlink():
+        raise SwitcherError("Unexpected backup directory")
+    copies = sorted((p for p in AI_BACKUPS.glob("state-before-*.vscdb")
+                     if not p.is_symlink() and p.is_file()
+                     and re.fullmatch(r"state-before-[0-9]{8}-[0-9]{6}-[0-9]{6}\.vscdb", p.name)),
+                    reverse=True)
+    cutoff = time.time() - days * 86400
+    expired = [p for p in copies[3:] if p.stat().st_mtime < cutoff]
+    if apply:
+        for copy in expired:
+            copy.unlink(missing_ok=True)
+    return len(expired)
+
+
+def automatic_cleanup() -> None:
+    try:
+        prune_backups(retention_days(), True)
+    except (OSError, KeyError, TypeError, SwitcherError):
+        # Housekeeping must never turn a completed switch into a failed one.
+        print("Backup cleanup deferred", file=sys.stderr)
+
+
+def cmd_backups(args: argparse.Namespace) -> None:
+    days = retention_days() if args.days == "current" else int(args.days)
+    count = prune_backups(days, False)
+    if args.mode == "apply":
+        atomic_json_write(RETENTION_PATH, {"days": days})
+        prune_backups(days, True)
+        count = prune_backups(days, False)
+    print(json.dumps({"days": days, "count": count}))
 
 
 def write_database(envelope: dict[str, Any]) -> None:
@@ -569,7 +630,7 @@ def transactional_apply(target: dict[str, Any], require_oauth_after: bool = True
         f"Antigravity switch recovery: {identifier}",
         envelope_bytes(current),
     )
-    journal_create(identifier, backup)
+    journal_create(identifier, backup, target)
     try:
         apply_envelope(target, require_oauth_after=require_oauth_after)
     except Exception as switch_error:
@@ -583,15 +644,24 @@ def transactional_apply(target: dict[str, Any], require_oauth_after: bool = True
             ) from rollback_error
         raise SwitcherError(f"Switch failed; previous session was restored: {switch_error}") from switch_error
     journal_clear(identifier)
+    automatic_cleanup()
     return backup
 
 
-def journal_create(identifier: str, backup: Path) -> None:
+def state_parts(envelope: dict[str, Any]) -> dict[str, str]:
+    # Only compare states reachable during this transaction. Never overwrite
+    # an independent sign-in made after a crash.
+    return {key: hashlib.sha256(json.dumps(envelope[key], sort_keys=True).encode()).hexdigest()
+            for key in ("database", "official_keyring", "unified_keyring", "unified_session")}
+
+
+def journal_create(identifier: str, backup: Path, target: dict[str, Any]) -> None:
     atomic_json_write(
         JOURNAL_PATH,
         {
             "schema": 1,
             "transaction": identifier,
+            "target_parts": state_parts(target),
             "backup": str(backup),
             "created_at": utc_now(),
         },
@@ -599,8 +669,15 @@ def journal_create(identifier: str, backup: Path) -> None:
 
 
 def journal_clear(identifier: str) -> None:
+    journal = load_json(JOURNAL_PATH)
+    if not journal or journal.get("transaction") != identifier:
+        raise SwitcherError("Transaction changed during cleanup")
+    if not journal.get("completed"):
+        journal["completed"] = True
+        atomic_json_write(JOURNAL_PATH, journal)
+    # Once committed, a crash at either step only requires retrying cleanup.
     keyring_clear(RECOVERY_APP, "transaction", identifier)
-    JOURNAL_PATH.unlink(missing_ok=True)
+    forget_file(JOURNAL_PATH)
 
 
 def launch_app() -> None:
@@ -718,7 +795,9 @@ def cmd_profiles_json(_: argparse.Namespace) -> None:
         "active": matching_profiles(live) if signed_in else [],
         "signed_in": signed_in,
         "desktop_available": APP_EXE.is_file() and os.access(APP_EXE, os.X_OK),
-        "recovery_pending": JOURNAL_PATH.exists(),
+        "recovery_pending": JOURNAL_PATH.exists() or REMOVE_PATH.exists(),
+        "scan_pending": SCAN_PATH.exists(),
+        "removal_pending": REMOVE_PATH.exists(),
     }))
 
 
@@ -730,16 +809,64 @@ def require_scan_profile(profile: str) -> None:
         raise SwitcherError("The active Antigravity profile changed")
 
 
+def profile_version(name: str) -> dict[str, str]:
+    record = load_metadata()["profiles"].get(validate_profile(name))
+    if not record or not record.get("captured_at"):
+        raise SwitcherError("Profile is missing or has no capture date")
+    return {"name": name, "captured_at": record["captured_at"],
+            "fingerprint": fingerprint(profile_lookup(name))}
+
+
 def cmd_begin_scan(args: argparse.Namespace) -> None:
     require_scan_profile(args.profile)
-    stopped = stop_app(allow_force=False)
-    print(json.dumps({"reopen_desktop": stopped}))
+    original = profile_version(args.profile)
+    reopen = process_is_running()
+    atomic_json_write(SCAN_PATH, {"original": original, "allowed": [original], "reopen": reopen})
+    try:
+        stop_app()
+    except DesktopBusy:
+        forget_file(SCAN_PATH)
+        raise
+    print(json.dumps({"reopen_desktop": reopen}))
+
+
+def prepare_scan_step(source: str, target: str) -> None:
+    scan = load_json(SCAN_PATH)
+    current = profile_version(source)
+    if current not in scan["allowed"]:
+        raise SwitcherError("Unexpected active profile")
+    scan["allowed"] = [current, profile_version(target)]
+    atomic_json_write(SCAN_PATH, scan)
+
+
+def restore_scan(expected: str | None = None) -> None:
+    scan = load_json(SCAN_PATH)
+    if not scan:
+        if expected is not None:
+            raise SwitcherError("Scan journal missing")
+        return
+    original = scan["original"]["name"]
+    if (expected is not None and expected != original) or profile_version(original) != scan["original"]:
+        raise SwitcherError("Original profile changed")
+    if JOURNAL_PATH.exists():
+        raise SwitcherError("Pending profile transaction")
+    live = capture_live()
+    active = matching_profiles(live)
+    if original not in active:
+        require_stopped()
+        if not any(row["name"] in active and row == profile_version(row["name"])
+                   for row in scan["allowed"]):
+            raise SwitcherError("A different account is now active")
+        transactional_apply(profile_lookup(original))
+    require_scan_profile(original)
+    if scan["reopen"] and not process_is_running():
+        launch_app()
+    forget_file(SCAN_PATH)
+    automatic_cleanup()
 
 
 def cmd_finish_scan(args: argparse.Namespace) -> None:
-    require_scan_profile(args.profile)
-    if not process_is_running():
-        launch_app()
+    restore_scan(args.profile)
 
 
 def cmd_prepare_login(_: argparse.Namespace) -> None:
@@ -767,7 +894,7 @@ def cmd_switch(args: argparse.Namespace) -> None:
     target = profile_lookup(name)
     stopped = False
     if args.close:
-        stopped = stop_app(allow_force=not args.graceful_only)
+        stopped = stop_app()
         if stopped:
             print("Antigravity closed")
     else:
@@ -780,6 +907,10 @@ def cmd_switch(args: argparse.Namespace) -> None:
                 raise SwitcherError("The active Antigravity profile changed")
             if session_present(live) and not active:
                 raise SwitcherError("Save the current Antigravity account before switching")
+        if SCAN_PATH.exists():
+            if not args.from_profile or not args.keep_last_used or args.close or args.launch:
+                raise SwitcherError("A scan is pending")
+            prepare_scan_step(args.from_profile, name)
         backup = transactional_apply(target)
         metadata = load_metadata()
         if not args.keep_last_used and name in metadata["profiles"]:
@@ -841,33 +972,84 @@ def cmd_fresh(args: argparse.Namespace) -> None:
         print("Antigravity launched")
 
 
-def cmd_recover(_: argparse.Namespace) -> None:
-    secure_layout()
-    require_stopped()
+def cmd_recover(args: argparse.Namespace) -> None:
     journal = load_json(JOURNAL_PATH)
     if not journal:
-        print("No pending recovery transaction")
         return
     if journal.get("schema") != 1 or not isinstance(journal.get("transaction"), str):
-        raise SwitcherError(f"Invalid recovery journal: {JOURNAL_PATH}")
+        raise SwitcherError("Invalid recovery journal")
     identifier = journal["transaction"]
+    if journal.get("completed"):
+        journal_clear(identifier)
+        return
+    require_stopped()
     recovery = envelope_from_bytes(keyring_lookup(RECOVERY_APP, "transaction", identifier))
     if "unified_keyring" not in recovery and unified_session_flag():
-        raise SwitcherError("The old recovery record does not cover the current unified session")
+        raise SwitcherError("Recovery record does not cover the current session")
+    target = journal.get("target_parts")
+    if target:
+        before = state_parts(recovery)
+        live = state_parts(capture_live(require_oauth=False))
+        if any(value not in (before[key], target.get(key)) for key, value in live.items()):
+            raise SwitcherError("Session changed after interruption")
+    elif args.command == "resume":
+        raise SwitcherError("Legacy recovery requires manual verification")
     apply_envelope(recovery, require_oauth_after=False)
     journal_clear(identifier)
-    print(f"Recovered transaction: {identifier}")
+
+
+def finish_remove() -> None:
+    removal = load_json(REMOVE_PATH)
+    if not removal:
+        return
+    name = validate_profile(removal["name"])
+    metadata = load_metadata()
+    record = metadata["profiles"].get(name)
+    if record is not None:
+        if record != removal["record"]:
+            raise SwitcherError("Profile replaced during removal")
+        raw = keyring_lookup(PROFILE_APP, "profile", name)
+        if raw is not None:
+            if hashlib.sha256(raw).hexdigest() != removal["fingerprint"]:
+                raise SwitcherError("Profile changed during removal")
+            keyring_clear(PROFILE_APP, "profile", name)
+        del metadata["profiles"][name]
+        atomic_json_write(METADATA_PATH, metadata)
+    forget_file(REMOVE_PATH)
 
 
 def cmd_remove(args: argparse.Namespace) -> None:
-    secure_layout()
     name = validate_profile(args.profile)
-    metadata = load_metadata()
-    secret_tool(["clear", "application", PROFILE_APP, "profile", name],
-                allow_missing=True, strict_missing=True)
-    metadata["profiles"].pop(name, None)
-    atomic_json_write(METADATA_PATH, metadata)
-    print(f"Removed profile: {name}")
+    record = load_metadata()["profiles"].get(name)
+    if record is None:
+        raise SwitcherError("Unknown profile")
+    raw = keyring_lookup(PROFILE_APP, "profile", name)
+    # A damaged profile must still be removable without parsing its contents.
+    stamp = hashlib.sha256(raw).hexdigest() if raw is not None else None
+    atomic_json_write(REMOVE_PATH, {"name": name, "record": record, "fingerprint": stamp})
+    finish_remove()
+
+
+def cmd_resume(args: argparse.Namespace) -> None:
+    finish_remove()
+    cmd_recover(args)
+    restore_scan()
+
+
+def cmd_keep_current(_: argparse.Namespace) -> None:
+    # An external login during a scan can be unsaved. Leave it intact.
+    # A pending database write requires an exact saved state before discard.
+    if REMOVE_PATH.exists():
+        raise SwitcherError("Complete the pending removal first")
+    live = capture_live()
+    journal = load_json(JOURNAL_PATH)
+    if journal:
+        require_stopped()
+        if not any(fingerprint(profile_lookup(n)) == fingerprint(live) for n in matching_profiles(live)):
+            raise SwitcherError("Current state cannot be verified")
+        journal_clear(journal["transaction"])
+    if SCAN_PATH.exists():
+        forget_file(SCAN_PATH)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -933,6 +1115,13 @@ def parser() -> argparse.ArgumentParser:
     )
     fresh.set_defaults(func=cmd_fresh)
 
+    commands.add_parser("resume").set_defaults(func=cmd_resume)
+    commands.add_parser("keep-current").set_defaults(func=cmd_keep_current)
+    backups = commands.add_parser("backups")
+    backups.add_argument("days", choices=["current", "0", "7", "30", "90"])
+    backups.add_argument("mode", choices=["preview", "apply"])
+    backups.set_defaults(func=cmd_backups)
+
     recover = commands.add_parser("recover", help="restore a transaction interrupted during switching")
     recover.set_defaults(func=cmd_recover)
 
@@ -945,8 +1134,23 @@ def parser() -> argparse.ArgumentParser:
 def main() -> int:
     try:
         arguments = parser().parse_args()
-        arguments.func(arguments)
+        if arguments.command in ("profiles-json", "doctor", "list", "status"):
+            arguments.func(arguments)
+            return 0
+        secure_layout()
+        with (STATE_DIR / "ai-operation.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if arguments.command not in ("recover", "resume", "keep-current", "backups"):
+                if JOURNAL_PATH.exists() or REMOVE_PATH.exists():
+                    raise SwitcherError("Recovery required")
+                if SCAN_PATH.exists() and arguments.command not in ("switch", "finish-scan"):
+                    raise SwitcherError("A scan is pending")
+            arguments.func(arguments)
         return 0
+    except DesktopBusy:
+        return 3
+    except subprocess.TimeoutExpired:
+        return 4
     except (SwitcherError, sqlite3.Error, subprocess.SubprocessError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

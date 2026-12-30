@@ -1,6 +1,6 @@
 [package]
 name = "codex-switcher"
-version = "0.4.9"
+version = "0.4.10"
 description = "Manage AI accounts on Linux"
 authors = ["lampese"]
 edition = "2021"

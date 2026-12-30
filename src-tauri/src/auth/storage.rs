@@ -213,7 +213,8 @@ pub fn remove_account(account_id: &str) -> Result<()> {
 
         store.masked_account_ids.retain(|id| id != account_id);
         if store.active_account_id.as_deref() == Some(account_id) {
-            store.active_account_id = store.accounts.first().map(|account| account.id.clone());
+            // Forgetting a saved account never signs Codex in to another one.
+            store.active_account_id = None;
         }
 
         Ok(())
@@ -518,4 +519,19 @@ mod tests {
         assert_eq!(account_id.as_deref(), Some("workspace-a"));
         assert_eq!(refresh_token(&store.accounts[0]), "refresh-a2");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn deleting_active_does_not_activate_the_next_login() {
+    let _home = super::test_support::TestHome::new();
+    let a = add_account(StoredAccount::new_api_key("A".into(), "fixture-a".into())).unwrap();
+    let b = add_account(StoredAccount::new_api_key("B".into(), "fixture-b".into())).unwrap();
+    mutate_accounts(|store| { store.active_account_id = Some(a.id.clone()); Ok(()) }).unwrap();
+    super::switch_to_account(&a).unwrap();
+    remove_account(&a.id).unwrap();
+    let store = load_accounts().unwrap();
+    assert_eq!(store.accounts[0].id, b.id);
+    assert!(store.active_account_id.is_none());
+    assert!(super::live_auth_matches_account(&a, &super::read_current_auth().unwrap().unwrap()));
 }

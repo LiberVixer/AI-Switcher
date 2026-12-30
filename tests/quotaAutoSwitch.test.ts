@@ -125,6 +125,8 @@ async function failingRun(options: {
   switchFails?: boolean;
   reopenFails?: boolean;
   disableDuringPrepare?: boolean;
+  disableDuringClose?: boolean;
+  noRecovery?: boolean;
   trayChoice?: boolean;
 }) {
   const events: string[] = [];
@@ -135,7 +137,7 @@ async function failingRun(options: {
     accountId: "next",
     sourceId: "source",
     forceClose: true,
-    autoResumeSessions: true,
+    autoResumeSessions: !options.noRecovery,
     isAutoSwitchEnabled: () => enabled,
     invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
       events.push(command);
@@ -147,7 +149,7 @@ async function failingRun(options: {
       if (command === "reopen_closed_codex_desktop") {
         assert.equal(args?.token, "reopen-1");
         assert.equal(args?.keepMinimized, false);
-        assert.equal(args?.recoverGoals, options.switchFails || options.closeUnverified ? undefined : true);
+        assert.equal(args?.recoverGoals, options.switchFails || options.closeUnverified || options.disableDuringClose ? undefined : true);
         if (options.reopenFails) throw new Error("launch failed");
         if (options.trayChoice) active = "tray-choice";
       }
@@ -155,6 +157,7 @@ async function failingRun(options: {
     },
     closeProcesses: async () => {
       events.push("close");
+      if (options.disableDuringClose) enabled = false;
       const processInfo = { count: 0, background_count: 0, can_switch: true, pids: [] } as CodexProcessInfo;
       return { processInfo: options.closeUnverified ? null : processInfo, reopenToken: "reopen-1" };
     },
@@ -168,7 +171,7 @@ async function failingRun(options: {
     formatError: (err) => (err as Error).message,
   }).then(() => assert.fail("must reject"), (err) => err as Error);
   assert.equal(toasts.at(-1), `Auto-switch paused: ${error.message}`);
-  assert.equal(events.filter((event) => event === "cancel_codex_session_recovery").length, 1);
+  assert.equal(events.filter((event) => event === "cancel_codex_session_recovery").length, options.noRecovery ? 0 : 1);
   assert.ok(!events.includes("resume_codex_session_recovery"));
   return { events, message: error.message };
 }
@@ -302,4 +305,14 @@ test("automatic desktop switch preserves conversation recovery when enabled and 
     "prepare_codex_session_recovery",
     "cancel_codex_session_recovery",
   ]);
+});
+
+test("disabling while closing reopens the original desktop without switching", async () => {
+  for (const noRecovery of [true, false]) {
+    const { events, message } = await failingRun({ disableDuringClose: true, noRecovery });
+    assert.match(message, /turned off/);
+    assert.ok(!events.includes("switch"));
+    assert.equal(events.includes("cancel_codex_session_recovery"), !noRecovery);
+    assert.equal(events.filter(e => e === "reopen_closed_codex_desktop").length, 1);
+  }
 });

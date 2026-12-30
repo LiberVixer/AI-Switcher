@@ -15,6 +15,8 @@ Download the x86-64 `.deb` from [AI Switcher releases](https://github.com/LiberV
 
 Starting with 0.4.9, the desktop app checks this repository's latest stable release every 24 hours while running, including in the tray. It checks at startup if due. A newer package downloads automatically. Choose **Update**, authorize the installation in the system dialog, then select **Restart**. In **Settings → About**, you can check manually or turn off daily checks.
 
+From 0.4.10, a failed check keeps the last known release. AI Switcher retries after 5, 10, 20 and 40 minutes, then hourly, and on network reconnection. Removing a saved Codex account leaves its current session untouched. No other card becomes active until a switch is confirmed.
+
 The Linux fork uses the existing Codex Switcher account store in `~/.codex-switcher`. Exit the previous switcher before launching AI Switcher so the two apps do not operate on the same active account at the same time. Keep that directory private.
 
 ### Build from source
@@ -235,6 +237,10 @@ and GNOME Keyring entries. It supports the Antigravity desktop in
 `~/Antigravity-x64`, on `PATH`, or at `/opt/antigravity/antigravity`. Set
 `AG_SWITCHER_APP` to an absolute path for another installation.
 
+AI Switcher requests a graceful close only. If Antigravity stays open, save your work and close it manually. An interrupted scan records the original profile and window state. On restart AI Switcher attempts to restore that profile only when it can verify the login and saved profile versions. If you signed in independently, review the recovery options on the Antigravity tab.
+
+**Settings → Antigravity** controls retention of new AI Switcher database snapshots. The default is 30 days. Choose 7, 30 or 90 days, or keep all. Saving applies the previewed cleanup. The three newest copies are retained, cleanup pauses during recovery, and existing backups in the standalone switcher's shared directory are untouched.
+
 Limits and warm-up go through `agy`, Google's own Antigravity CLI, which has to be
 [installed](https://antigravity.google/docs/getting-started). The app runs it
 unmodified in its documented
@@ -246,6 +252,8 @@ the account's email and limits from the output of `agy`.
 - **Limits** – cards retain the last successful reading and reset times across restarts.
   Refresh a profile manually, check all profiles, or switch to a profile to update it.
   The weekly bar uses Gemini limits on this tab and Codex limits on the Codex tab.
+  Readings past their reset time or with a failed last check are marked as outdated.
+  Failed profiles remain visible and are excluded from automatic switching until a successful check.
   Green shows the average remaining percentage. Blue and gray divide the used portion
   by time elapsed and time left in the week ending at the nearest upcoming reset.
 - **Warm-up** – by hand, automatically after each 5-hour window, or at the times you

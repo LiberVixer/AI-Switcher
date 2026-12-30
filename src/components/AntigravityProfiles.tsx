@@ -102,7 +102,15 @@ export function AntigravityProfiles({
         {!scanResult.restored && <p className="text-red-600 dark:text-red-300">{t("Could not restore the original Antigravity profile")}</p>}
         {scanResult.desktop_reopen_failed && <p className="text-red-600 dark:text-red-300">{t("Profile restored, but the Antigravity desktop app could not be reopened")}</p>}
       </div>}
-      {profiles?.recovery_pending && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{t("Recover the previous Antigravity transaction before changing profiles")}</p>}
+      {profiles?.recovery_pending && <div role="alert" className="space-y-2 text-sm text-amber-700 dark:text-amber-300">
+        <p>{t("Recover the previous Antigravity transaction before changing profiles")}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={BUTTON} disabled={busy} onClick={() => void changeProfile({ kind: "recover" })}>{t("Retry recovery")}</button>
+          {profiles.signed_in && !profiles.removal_pending && <button type="button" className={BUTTON} disabled={busy} onClick={() => {
+            if (window.confirm(t("Keep the current login and discard the pending rollback?"))) void changeProfile({ kind: "keep_current" });
+          }}>{t("Keep current login")}</button>}
+        </div>
+      </div>}
       {profiles && !profiles.desktop_available && <p className="text-sm text-gray-500">{t("Antigravity desktop is not available")}</p>}
       {unsaved && <p className="text-sm text-amber-700 dark:text-amber-300">{t("Save the current Antigravity account before switching")}</p>}
       {!profiles?.names.length && <p className="text-sm text-gray-500">{profiles ? t("No saved profiles") : t("Loading…")}</p>}
@@ -119,7 +127,8 @@ export function AntigravityProfiles({
           const canRead = card === active && !!antigravity.isInstalled;
           const savedAt = profileDate(card.created_at);
           const lastUsed = profileDate(card.last_used_at);
-          const failedUsage = scanErrors.get(card.name);
+          const failedUsage = scanErrors.get(card.name) ??
+            (Object.prototype.hasOwnProperty.call(profiles?.quota_failures ?? {}, card.name) ? t("Last check failed. Automatic switching to this profile is paused.") : null);
           const error = canRead && antigravity.error ? antigravity.error : failedUsage;
           const checking = scanBusy && scanProgress?.profile === card.name && !scanProgress.reading && !scanProgress.error;
           const autoActive = !!card.email && !!antigravity.auto?.enabled && antigravity.auto.email === card.email;
@@ -147,10 +156,10 @@ export function AntigravityProfiles({
             switchDisabled={blocked || unsaved}
             switching={profileBusy && dialog?.kind === "switch" && dialog.name === card.name}
             onRefresh={canRead ? antigravity.readQuota : undefined}
-            refreshDisabled={busy}
+            refreshDisabled={busy || profiles?.recovery_pending}
             onWarmup={canRead && card.email && antigravity.manualWarmup ? antigravity.warmUp : undefined}
             warmingUp={canRead && antigravity.running === "warmup"}
-            warmupDisabled={busy}
+            warmupDisabled={busy || profiles?.recovery_pending}
             autoWarmupEnabled={autoActive}
             autoWarmupSaving={busy || !antigravity.canToggleAuto}
             onToggleAutoWarmup={canRead ? antigravity.toggleAuto : undefined}
