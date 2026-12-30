@@ -308,6 +308,7 @@ fn login_page(received: bool, language: crate::types::UiLanguage) -> String {
         .replace("{{direction}}", if code == "ar" { "rtl" } else { "ltr" })
         .replace("{{status}}", status)
         .replace("{{icon}}", path)
+        .replace("{{brand}}", include_str!("../../icons/logo.svg"))
         .replace("{{title}}", &escape(translated(language, title)))
         .replace("{{message}}", &escape(translated(language, message)))
 }

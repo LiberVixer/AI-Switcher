@@ -186,6 +186,7 @@
   "Clipboard unavailable. Copy the link manually.": "क्लिपबोर्ड उपलब्ध नहीं है. लिंक को मैन्युअल रूप से कॉपी करें.",
   "Clipboard unavailable. Please copy manually.": "क्लिपबोर्ड उपलब्ध नहीं है. कृपया मैन्युअल रूप से कॉपी करें.",
   "Close": "बंद करें",
+  "Close window": "विंडो बंद करें",
   "Close Codex or switch to another account before re-logging in to the active account.": "Codex को बंद करें या सक्रिय खाते में फिर से लॉग इन करने से पहले दूसरे खाते में स्विच करें।",
   "Close Codex or switch to another account first so Codex cannot overwrite the renewed login.": "कोडक्स को बंद करें या पहले किसी अन्य खाते में स्विच करें ताकि कोडक्स नवीनीकृत लॉगिन को फिर से लिखने में सक्षम न हो।",
   "Close and switch account": "बंद करें और खाता बदलें",

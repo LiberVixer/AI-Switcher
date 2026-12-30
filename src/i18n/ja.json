@@ -186,6 +186,7 @@
   "Clipboard unavailable. Copy the link manually.": "Clipboard 不利用. リンクを手動でコピーします。",
   "Clipboard unavailable. Please copy manually.": "Clipboard 不利用 手動でコピーしてください。",
   "Close": "閉じる",
+  "Close window": "ウィンドウを閉じる",
   "Close Codex or switch to another account before re-logging in to the active account.": "アクティブアカウントに再ログインする前に、Codex を閉じたり、別のアカウントに切り替えたりします。",
   "Close Codex or switch to another account first so Codex cannot overwrite the renewed login.": "Codex を閉じたり、まず別のアカウントに切り替えたりするので、Codex は更新されたログインを再編することはできません。",
   "Close and switch account": "閉じてアカウントを切り替える",

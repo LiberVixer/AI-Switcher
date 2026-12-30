@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a problem you can describe or reproduce
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use sample accounts in screenshots and logs. Remove credentials, emails, profile names and private paths. For vulnerabilities, see [the security policy](https://github.com/LiberVixer/AI-Switcher/blob/main/SECURITY.md).
+  - type: input
+    id: environment
+    attributes:
+      label: AI Switcher version and Linux distribution
+      placeholder: "0.4.10 on Linux Mint"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options: [Codex, Claude, Antigravity, Updates, Interface, Browser dashboard, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Steps to reproduce, expected result and actual result
+    validations:
+      required: true

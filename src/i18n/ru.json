@@ -186,6 +186,7 @@
   "Clipboard unavailable. Copy the link manually.": "Буфер обмена недоступен. Скопируйте ссылку вручную.",
   "Clipboard unavailable. Please copy manually.": "Буфер обмена недоступен. Скопируйте текст вручную.",
   "Close": "Закрыть",
+  "Close window": "Закрыть окно",
   "Close Codex or switch to another account before re-logging in to the active account.": "Перед повторным входом в активный аккаунт закройте Codex или переключитесь на другой аккаунт.",
   "Close Codex or switch to another account first so Codex cannot overwrite the renewed login.": "Сначала закройте Codex или переключитесь на другой аккаунт, чтобы Codex не перезаписал обновлённые данные входа.",
   "Close and switch account": "Закрыть и переключить аккаунт",

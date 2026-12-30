@@ -1,3 +1,4 @@
+import appLogo from "../src-tauri/icons/logo.svg";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { t } from "./i18n";
 import { releaseTitle } from "./lib/buildInfo";
@@ -1331,17 +1332,6 @@ function App() {
                   </svg>
                 )}
               </button>
-              <button
-                onClick={() => {
-                  void getTauriWindow()?.close();
-                }}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-red-500 hover:text-white dark:text-gray-400 dark:hover:bg-red-500 dark:hover:text-white"
-                title={t("Close")}
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                  <path d="M6 6l12 12M18 6L6 18" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              </button>
             </div>
           )}
         </div>
@@ -1349,6 +1339,7 @@ function App() {
         <div className={`max-w-5xl mx-auto px-3 sm:px-6 ${compactAccounts ? "py-2" : "py-3 sm:py-4"}`}>
           <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-[minmax(0,1fr)_max-content] min-[380px]:items-center sm:gap-4">
             <div className="flex items-center gap-3 min-w-0 flex-1">
+              <img src={appLogo} alt="" width="42" height="42" className="shrink-0" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight" dir="ltr">
@@ -1494,6 +1485,18 @@ function App() {
                   </div>
                 )}
               </div>
+              {isTauriRuntime() && !isMacOs && (
+                <button
+                  onClick={() => void getTauriWindow()?.close()}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700 transition-colors hover:bg-red-600 hover:text-white dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-red-600"
+                  aria-label={t("Close window")}
+                  title={t("Close window")}
+                >
+                  <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M6 6l12 12M18 6L6 18" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
 

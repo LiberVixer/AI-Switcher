@@ -1,6 +1,6 @@
 {
   "fill" : {
-    "automatic-gradient" : "extended-srgb:0.00000,0.47843,1.00000,1.00000"
+    "automatic-gradient" : "extended-srgb:0.02353,0.27059,0.18431,1.00000"
   },
   "groups" : [
     {
@@ -10,7 +10,7 @@
           "image-name" : "icon-source.png",
           "name" : "icon-source",
           "position" : {
-            "scale" : 1.1,
+            "scale" : 1.0,
             "translation-in-points" : [
               0,
               0

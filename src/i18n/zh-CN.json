@@ -186,6 +186,7 @@
   "Clipboard unavailable. Copy the link manually.": "剪贴板不可用，请手动复制链接。",
   "Clipboard unavailable. Please copy manually.": "剪贴板不可用，请手动复制。",
   "Close": "关闭",
+  "Close window": "关闭窗口",
   "Close Codex or switch to another account before re-logging in to the active account.": "请先关闭 Codex 或切换到其他账号，再重新登录当前账号。",
   "Close Codex or switch to another account first so Codex cannot overwrite the renewed login.": "请先关闭 Codex 或切换到其他账号，以免覆盖更新后的凭证。",
   "Close and switch account": "关闭并切换账号",

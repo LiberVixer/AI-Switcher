@@ -186,6 +186,7 @@
   "Clipboard unavailable. Copy the link manually.": "لا توجد لوحات متوفرة.نسخ الرابط يدويًا.",
   "Clipboard unavailable. Please copy manually.": "لا توجد كليبوردات، يرجى نسخها يدويًا.",
   "Close": "إغلاق",
+  "Close window": "إغلاق النافذة",
   "Close Codex or switch to another account before re-logging in to the active account.": "قم بإيقاف تشغيل Codex أو الانتقال إلى حساب آخر قبل إعادة تسجيل الدخول إلى الحساب النشط.",
   "Close Codex or switch to another account first so Codex cannot overwrite the renewed login.": "قم بإيقاف تشغيل Codex أو الانتقال إلى حساب آخر أولاً بحيث لا يستطيع Codex إعادة كتابة تسجيل الدخول المتجدد.",
   "Close and switch account": "إغلاق وتبديل الحساب",
