@@ -4,7 +4,7 @@ mod tests;
 mod upload;
 
 use std::net::ToSocketAddrs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use anyhow::Context;
 use axum::{
@@ -107,9 +107,6 @@ pub fn run_lan_server(host: &str, port: u16, token: Option<String>) -> anyhow::R
         .context("No address for Web host")?;
     let access = WebAccess::new(address.ip(), token.as_deref())?;
     drop(token);
-    let dist_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("dist");
 
     Runtime::new()
         .context("Failed to start async runtime")?
@@ -121,12 +118,12 @@ pub fn run_lan_server(host: &str, port: u16, token: Option<String>) -> anyhow::R
                 "AI Switcher web server listening on http://{}",
                 listener.local_addr()?
             );
-            println!("Serving static files from {}", dist_dir.display());
+            println!("Serving the embedded AI Switcher dashboard.");
             if !address.ip().is_loopback() {
                 eprintln!("Remote access requires an encrypted tunnel or a TLS-terminating proxy. This listener uses plain HTTP.");
             }
             tokio::spawn(crate::auto_warmup::run_scheduler(None));
-            axum::serve(listener, router(dist_dir, access)).await?;
+            axum::serve(listener, router(access)).await?;
             Ok(())
         })
 }
@@ -136,7 +133,7 @@ pub fn run_lan_server(host: &str, port: u16, token: Option<String>) -> anyhow::R
 /// wait on slow usage requests. OAuth completion re-enters before saving.
 pub(crate) static COMMAND_QUEUE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn router(dist_dir: PathBuf, access: WebAccess) -> Router {
+fn router(access: WebAccess) -> Router {
     let protected = Router::new()
         .route("/session", get(health))
         .route("/invoke/{command}", post(invoke))
@@ -158,7 +155,7 @@ fn router(dist_dir: PathBuf, access: WebAccess) -> Router {
 
     Router::new()
         .nest("/api", api)
-        .fallback_service(get(serve_static).with_state(dist_dir))
+        .fallback_service(get(serve_static))
 }
 
 async fn health() -> Json<Value> {
@@ -361,28 +358,27 @@ where
     serde_json::to_value(value).map_err(|error| format!("Failed to serialize response: {error}"))
 }
 
-async fn serve_static(State(dist_dir): State<PathBuf>, uri: Uri) -> Response {
-    let path = Path::new(uri.path().trim_start_matches('/'));
+include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
+
+async fn serve_static(uri: Uri) -> Response {
+    let name = uri.path().trim_start_matches('/');
+    let path = Path::new(name);
     if path
         .components()
         .any(|part| !matches!(part, Component::Normal(_)))
     {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let mut candidate = dist_dir.join(path);
-    if path.extension().is_none()
-        && !tokio::fs::metadata(&candidate)
-            .await
-            .is_ok_and(|meta| meta.is_file())
-    {
-        candidate = dist_dir.join("index.html");
-    }
-    let Ok(data) = tokio::fs::read(&candidate).await else {
+    let (asset, data) = if let Some(data) = embedded_asset(name) {
+        (path, data)
+    } else if let Some(data) = embedded_asset("index.html").filter(|_| path.extension().is_none()) {
+        (Path::new("index.html"), data)
+    } else {
         return StatusCode::NOT_FOUND.into_response();
     };
     (
         [
-            (header::CONTENT_TYPE, mime_type_for_path(&candidate)),
+            (header::CONTENT_TYPE, mime_type_for_path(asset)),
             (header::CACHE_CONTROL, "no-cache"),
             (
                 header::CONTENT_SECURITY_POLICY,
@@ -422,10 +418,7 @@ pub(crate) async fn test_server(token: Option<&str>) -> (String, tokio::task::Jo
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let access = WebAccess::new(address.ip(), token).unwrap();
-    let app = router(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist"),
-        access,
-    );
+    let app = router(access);
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (format!("http://{address}"), task)
 }
