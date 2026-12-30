@@ -1,49 +1,60 @@
 <div align="center">
-  <img src="src-tauri/icons/logo.svg" width="104" height="104" alt="">
-  <h1>AI Switcher</h1>
-  <p><strong>One Linux dashboard for Codex, Claude and Google Antigravity.</strong></p>
-  <p>Switch between your own accounts, see how much quota is left, and pick up interrupted Codex work.</p>
+  <img src="src-tauri/icons/logo.svg" height="96" width="96" alt="">
+  <h1>AI Switcher for Linux</h1>
+  <p><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.be.md">Беларуская</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.zh.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ar.md">العربية</a></p>
+  <p><strong>Your Codex, Claude and Google Antigravity accounts in one dashboard.</strong><br>See the active login, check remaining limits, and switch between your own accounts from the window or tray.</p>
   <p>
-    <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Download for Linux</strong></a>
-    · <a href="docs/guide.md">User guide</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/issues">Issues</a>
+    <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Download · Linux x86-64</strong></a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">Release notes</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">Source code</a>
   </p>
-  <p><code>Linux x86-64</code> · <code>MIT</code> · <code>10 languages</code></p>
+  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <a href="docs/screenshots/en/codex.webp"><img src="docs/screenshots/en/codex.webp" width="840" alt="Codex · English"></a>
 </div>
-
-[English](#what-you-can-do) · [Русский](docs/languages.md#ru) · [Українська](docs/languages.md#uk) · [Беларуская](docs/languages.md#be) · [Français](docs/languages.md#fr) · [Español](docs/languages.md#es) · [हिन्दी](docs/languages.md#hi) · [简体中文](docs/languages.md#zh-cn) · [日本語](docs/languages.md#ja) · [العربية](docs/languages.md#ar)
-
-![AI Switcher showing the active Codex account and saved accounts with five-hour and weekly limits](docs/screenshots/codex.webp)
 
 ## What you can do
 
-| Workspace | Features |
-| --- | --- |
-| **Codex** | Switch from the dashboard or tray, see usage and reset times, and enable scheduled warm-up or automatic switching. On supported ChatGPT for Linux setups, reopen the desktop app and resume interrupted conversations. |
-| **Claude Beta** | Manage your own Claude Code accounts, switch between saved sign-ins, and view available usage and warm-up controls. |
-| **Antigravity Beta** | Manage desktop profiles, check all profile limits through Google's `agy` CLI, and restore the original profile after a check. Saved limit readings and reset times stay visible across restarts. |
+- **Codex** — Switch accounts, inspect five-hour and weekly limits, and enable scheduled warm-up or automatic switching. On compatible ChatGPT for Linux setups, reopen the desktop and resume interrupted conversations.
+- **Claude · Beta** — Manage your own Claude Code accounts. See the saved sign-ins for desktop and terminal, check usage, and switch accounts.
+- **Antigravity · Beta** — Manage desktop profiles and check their limits through Google’s agy CLI. A full check returns to the original profile. Readings are saved across restarts.
 
-The Codex and Antigravity tabs show a weekly quota bar with the combined remaining percentage and the time until the next reset. Outdated readings are marked. Settings include language, tray behavior and optional daily checks for stable releases.
+Appearance and behavior can vary with your installed provider clients.
+
+## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/antigravity.webp" alt="Antigravity profiles and limit cards"><br><strong>Antigravity profiles</strong></td>
-    <td width="50%"><img src="docs/screenshots/settings.webp" alt="General settings including language and tray options"><br><strong>Settings</strong></td>
+    <th width="50%">Claude</th>
+    <th width="50%">Antigravity</th>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/en/claude.webp"><img src="docs/screenshots/en/claude.webp" width="440" alt="Claude · English"></a></td>
+    <td><a href="docs/screenshots/en/antigravity.webp"><img src="docs/screenshots/en/antigravity.webp" width="440" alt="Antigravity · English"></a></td>
   </tr>
 </table>
 
-*Screenshots show demonstration accounts and sample usage.*
+<details>
+  <summary>Language, tray and daily update settings</summary>
+  <br>
+  <a href="docs/screenshots/en/settings.webp"><img src="docs/screenshots/en/settings.webp" width="460" alt="Language, tray and daily update settings · English"></a>
+</details>
 
-## Install on Linux
+*The screenshots show fictional accounts and sample usage.* [All languages · screenshot gallery](docs/screenshots.md#en).
 
-1. Download the `amd64.deb` from the [latest stable release](https://github.com/LiberVixer/AI-Switcher/releases/latest).
-2. Open it in your package installer on Linux Mint, Ubuntu or another compatible Debian-based distribution.
-3. Launch **AI Switcher** from the app menu. Set your interface language in **Settings → General Settings**.
+## Install
 
-Use **Settings → About → Check for Updates** to look for new versions. AI Switcher can check daily while it runs, download a newer package and prompt you before installation. See the [user guide](docs/guide.md) for provider setup, encrypted exports, the local Codex browser dashboard and building from source.
+Download the amd64 Debian package for Linux Mint, Ubuntu or a compatible distribution. Install it through your package manager and open AI Switcher. Choose your language under Settings → General Settings.
 
-## Project
+```sh
+sudo apt install ./ai-switcher_0.5.0_amd64.deb
+```
 
-AI Switcher is an MIT-licensed Linux fork of [Lampese/Codex Switcher](https://github.com/Lampese/codex-switcher). The app shows both versions in the title and records the upstream commit in **Settings → About**. Use only accounts you own and follow your providers' terms.
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
 
-[User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
+## Build and contribute
+
+AI Switcher is an MIT-licensed Linux fork of [Lampese/Codex Switcher](https://github.com/Lampese/codex-switcher). The 0.5.0 release is based on Codex Switcher 0.2.29. The full guide covers setup, encrypted exports, the local web dashboard and building from source.
+
+[User guide (English)](docs/guide.md) · [Source code · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+
+[Report a bug](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Discussions](https://github.com/LiberVixer/AI-Switcher/discussions) · [Security](SECURITY.md) · [Share](branding/README.md)

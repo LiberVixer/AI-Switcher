@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and setup help
+    url: https://github.com/LiberVixer/AI-Switcher/discussions
+    about: Ask about installation, providers or day-to-day use.
+  - name: Private security report
+    url: https://github.com/LiberVixer/AI-Switcher/security/advisories/new
+    about: Send vulnerability details privately.
