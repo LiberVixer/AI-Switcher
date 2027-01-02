@@ -1,19 +1,24 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { t } from "../i18n";
-import type { UsageInfo } from "../types";
+import type { AccountInfo, UsageInfo } from "../types";
+import { sortByCodexPriority } from "../lib/codexQuotaPriority";
+import { useQuotaClock } from "../hooks/useQuotaClock";
 
-export type AccountSort =
-  | "deadline_asc"
-  | "deadline_desc"
-  | "remaining_desc"
-  | "remaining_asc"
-  | "subscription_asc"
-  | "subscription_desc";
+type SortDirection = "asc" | "desc";
+const codexSortDirections = {
+  deadline: "asc",
+  remaining: "desc",
+  subscription: "asc",
+  priority: "desc",
+} as const;
+type SortCriterion = keyof typeof codexSortDirections;
+export type AccountSort = `${SortCriterion}_${SortDirection}`;
 
 interface ListedAccount {
   id: string;
   name: string;
   email: string | null;
+  auth_mode?: AccountInfo["auth_mode"];
   subscription_expires_at?: string | null;
   usage?: UsageInfo;
 }
@@ -35,6 +40,7 @@ interface AccountListProps<T extends ListedAccount> {
   onSortChange: (sort: AccountSort) => void;
   /** The accounts have an expiry date to sort by. */
   hasExpiry?: boolean;
+  codexSort?: boolean;
   compact?: boolean;
   /**
    * Without a key of its own, the card of the active account stays in place and
@@ -60,20 +66,17 @@ function matchesSearch(account: ListedAccount, normalizedQuery: string): boolean
   );
 }
 
-function sortAccounts<T extends ListedAccount>(accounts: T[], sort: AccountSort): T[] {
-  const getResetDeadline = (resetAt: number | null | undefined) =>
-    resetAt ?? Number.POSITIVE_INFINITY;
-
+function sortAccounts<T extends ListedAccount>(accounts: T[], criterion: SortCriterion, direction: SortDirection): T[] {
   const getSubscriptionDeadline = (expiresAt: string | null | undefined) => {
     if (!expiresAt) return null;
     const timestamp = new Date(expiresAt).getTime();
-    return Number.isNaN(timestamp) ? null : timestamp;
+    return Number.isFinite(timestamp) ? timestamp : null;
   };
 
   const compareOptionalNumber = (
     aValue: number | null,
     bValue: number | null,
-    direction: "asc" | "desc"
+    direction: SortDirection
   ) => {
     if (aValue === null && bValue === null) return 0;
     if (aValue === null) return 1;
@@ -82,65 +85,28 @@ function sortAccounts<T extends ListedAccount>(accounts: T[], sort: AccountSort)
   };
 
   const getRemainingPercent = (usedPercent: number | null | undefined) => {
-    if (usedPercent === null || usedPercent === undefined) {
-      return Number.NEGATIVE_INFINITY;
-    }
-    return Math.max(0, 100 - usedPercent);
+    return usedPercent != null && Number.isFinite(usedPercent) ? Math.max(0, 100 - usedPercent) : null;
+  };
+  const getResetDeadline = (usage: UsageInfo | undefined) => {
+    const reset = getPreferredResetsAt(usage);
+    return reset != null && Number.isFinite(reset) ? reset : null;
   };
 
   return [...accounts].sort((a, b) => {
-    if (
-      sort === "subscription_asc" ||
-      sort === "subscription_desc"
-    ) {
-      const subscriptionDiff = compareOptionalNumber(
-        getSubscriptionDeadline(a.subscription_expires_at),
-        getSubscriptionDeadline(b.subscription_expires_at),
-        sort === "subscription_asc" ? "asc" : "desc"
-      );
-      if (subscriptionDiff !== 0) return subscriptionDiff;
-
-      const deadlineDiff =
-        getResetDeadline(getPreferredResetsAt(a.usage)) -
-        getResetDeadline(getPreferredResetsAt(b.usage));
-      if (deadlineDiff !== 0) return deadlineDiff;
-
-      const remainingDiff =
-        getRemainingPercent(getPreferredUsedPercent(b.usage)) -
-        getRemainingPercent(getPreferredUsedPercent(a.usage));
-      if (remainingDiff !== 0) return remainingDiff;
-
-      return a.name.localeCompare(b.name);
-    }
-
-    if (sort === "deadline_asc" || sort === "deadline_desc") {
-      const deadlineDiff =
-        getResetDeadline(getPreferredResetsAt(a.usage)) -
-        getResetDeadline(getPreferredResetsAt(b.usage));
-      if (deadlineDiff !== 0) {
-        return sort === "deadline_asc" ? deadlineDiff : -deadlineDiff;
-      }
-      const remainingDiff =
-        getRemainingPercent(getPreferredUsedPercent(b.usage)) -
-        getRemainingPercent(getPreferredUsedPercent(a.usage));
-      if (remainingDiff !== 0) return remainingDiff;
-      return a.name.localeCompare(b.name);
-    }
-
-    const remainingDiff =
-      getRemainingPercent(getPreferredUsedPercent(b.usage)) -
-      getRemainingPercent(getPreferredUsedPercent(a.usage));
-    if (sort === "remaining_desc" && remainingDiff !== 0) {
-      return remainingDiff;
-    }
-    if (sort === "remaining_asc" && remainingDiff !== 0) {
-      return -remainingDiff;
-    }
-    const deadlineDiff =
-      getResetDeadline(getPreferredResetsAt(a.usage)) -
-      getResetDeadline(getPreferredResetsAt(b.usage));
-    if (deadlineDiff !== 0) return deadlineDiff;
-    return a.name.localeCompare(b.name);
+    const subscription = criterion === "subscription" ? compareOptionalNumber(
+      getSubscriptionDeadline(a.subscription_expires_at),
+      getSubscriptionDeadline(b.subscription_expires_at),
+      direction,
+    ) : 0;
+    const deadline = compareOptionalNumber(getResetDeadline(a.usage), getResetDeadline(b.usage),
+      criterion === "deadline" ? direction : "asc");
+    const remaining = compareOptionalNumber(
+      getRemainingPercent(getPreferredUsedPercent(a.usage)),
+      getRemainingPercent(getPreferredUsedPercent(b.usage)),
+      criterion === "remaining" ? direction : "desc",
+    );
+    return (criterion === "remaining" ? remaining || deadline : subscription || deadline || remaining)
+      || a.name.localeCompare(b.name);
   });
 }
 
@@ -159,14 +125,23 @@ export function AccountList<T extends ListedAccount>({
   sort,
   onSortChange,
   hasExpiry = false,
+  codexSort = false,
   compact = false,
   renderCard,
 }: AccountListProps<T>) {
   const normalizedQuery = searchQuery?.trim().toLowerCase() ?? "";
-  const shownSort = !hasExpiry && sort.startsWith("subscription") ? "deadline_asc" : sort;
+  const hiddenSort = (!hasExpiry && sort.startsWith("subscription")) || (!codexSort && sort.startsWith("priority"));
+  const shownSort = hiddenSort ? "deadline_asc" : sort;
+  const [criterion, direction] = shownSort.split("_") as [SortCriterion, SortDirection];
+  const priorityMode = criterion === "priority";
+  const now = useQuotaClock(priorityMode);
+  const flipDirection = direction === "asc" ? "desc" : "asc";
+  const flipLabel = direction === "asc" ? t("Sort descending") : t("Sort ascending");
   const otherAccounts = useMemo(
-    () => sortAccounts(accounts.filter((account) => account !== activeAccount), shownSort),
-    [accounts, activeAccount, shownSort]
+    () => priorityMode
+      ? sortByCodexPriority(accounts, activeAccount?.id, now, direction === "asc")
+      : sortAccounts(accounts.filter(account => account !== activeAccount), criterion, direction),
+    [accounts, activeAccount, criterion, direction, now, priorityMode]
   );
   const visibleOtherAccounts = otherAccounts.filter((account) =>
     matchesSearch(account, normalizedQuery)
@@ -302,28 +277,36 @@ export function AccountList<T extends ListedAccount>({
               <div className="relative min-w-0">
                 <select
                   id="other-accounts-sort"
-                  value={shownSort}
-                  onChange={(e) =>
-                    onSortChange(e.target.value as AccountSort)
-                  }
+                  value={codexSort ? criterion : shownSort}
+                  onChange={(e) => {
+                    if (codexSort) {
+                      const chosen = e.target.value as SortCriterion;
+                      onSortChange(`${chosen}_${codexSortDirections[chosen]}`);
+                    } else {
+                      onSortChange(e.target.value as AccountSort);
+                    }
+                  }}
                   className={`max-w-full appearance-none truncate font-sans text-xs font-medium pl-3 pr-9 ${compact ? "py-1 rounded-lg" : "py-2 rounded-xl sm:text-sm"} border border-gray-300 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800 text-gray-700 dark:text-gray-200 shadow-sm hover:border-gray-400 dark:hover:border-gray-600 hover:shadow focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-gray-600 focus:border-gray-400 dark:focus:border-gray-600 transition-all`}
                 >
-                  <option value="deadline_asc">{t("Reset: earliest to latest")}</option>
-                  <option value="deadline_desc">{t("Reset: latest to earliest")}</option>
-                  <option value="remaining_desc">
-                    {t("% remaining: highest to lowest")}
-                  </option>
-                  <option value="remaining_asc">
-                    {t("% remaining: lowest to highest")}
-                  </option>
-                  {hasExpiry && (
+                  {codexSort ? (
                     <>
-                      <option value="subscription_asc">
-                        {t("Expiry: earliest to latest")}
-                      </option>
-                      <option value="subscription_desc">
-                        {t("Expiry: latest to earliest")}
-                      </option>
+                      <option value="deadline">{t("Limit reset")}</option>
+                      <option value="remaining">{t("Remaining quota")}</option>
+                      <option value="subscription">{t("Subscription expiry")}</option>
+                      <option value="priority">{t("Auto-switch priority")}</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="deadline_asc">{t("Reset: earliest to latest")}</option>
+                      <option value="deadline_desc">{t("Reset: latest to earliest")}</option>
+                      <option value="remaining_desc">{t("% remaining: highest to lowest")}</option>
+                      <option value="remaining_asc">{t("% remaining: lowest to highest")}</option>
+                      {hasExpiry && (
+                        <>
+                          <option value="subscription_asc">{t("Expiry: earliest to latest")}</option>
+                          <option value="subscription_desc">{t("Expiry: latest to earliest")}</option>
+                        </>
+                      )}
                     </>
                   )}
                 </select>
@@ -339,6 +322,17 @@ export function AccountList<T extends ListedAccount>({
                   </svg>
                 </span>
               </div>
+              {codexSort && (
+                <button
+                  type="button"
+                  aria-label={flipLabel}
+                  title={flipLabel}
+                  onClick={() => onSortChange(`${criterion}_${flipDirection}`)}
+                  className="grid size-7 shrink-0 place-items-center rounded-lg border border-gray-300 bg-white text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  <span aria-hidden="true">{direction === "asc" ? "↑" : "↓"}</span>
+                </button>
+              )}
             </div>
           </div>
           <div className={compact ? "grid grid-cols-1 gap-2 min-[550px]:grid-cols-2 min-[780px]:grid-cols-3" : "grid grid-cols-1 md:grid-cols-2 gap-4"}>

@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "संस्करण बदल गया है। फिर से अपडेट जाँचें।",
   "Package installation failed. Check the system package manager.": "पैकेज इंस्टॉल नहीं हुआ। सिस्टम पैकेज मैनेजर जाँचें।",
   "Close Antigravity after saving your work, then try again.": "काम सहेजें, Antigravity बंद करें और फिर कोशिश करें।",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity ने समय पर जवाब नहीं दिया। कीरिंग जाँचें और फिर कोशिश करें।"
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity ने समय पर जवाब नहीं दिया। कीरिंग जाँचें और फिर कोशिश करें।",
+  "Outdated quota reading": "कोटा की जानकारी पुरानी है",
+  "Reset time unknown": "रीसेट का समय अज्ञात है",
+  "Urgent weekly reset": "साप्ताहिक सीमा जल्द रीसेट होगी",
+  "Weekly reset within 24 hours": "साप्ताहिक सीमा 24 घंटे के भीतर रीसेट होगी",
+  "Waiting for Codex to finish before switching to an urgent account.": "जल्द रीसेट होने वाले खाते पर जाने से पहले Codex अनुरोध पूरा होने का इंतज़ार है।",
+  "Switching to an account with an urgent weekly reset…": "जल्द रीसेट होने वाली साप्ताहिक सीमा वाले खाते पर स्विच किया जा रहा है…",
+  "Automatically switch Codex accounts": "Codex खाते अपने आप बदलें",
+  "Limit reset": "सीमा रीसेट",
+  "Remaining quota": "बाकी कोटा",
+  "Subscription expiry": "सदस्यता समाप्ति",
+  "Auto-switch priority": "अपने आप खाता बदलने की प्राथमिकता",
+  "Sort ascending": "बढ़ते क्रम में लगाएँ",
+  "Sort descending": "घटते क्रम में लगाएँ"
 }

@@ -103,6 +103,17 @@ path.write_text(json.dumps(data))
         invoke("capture", "second", "--close", "--launch")
         await_launch(5)
         assert profiles()["active"] == ["second"]
+
+        # The standalone switcher used schema 1 before the unified session
+        # fields were added. Keep this profile in its original format.
+        keys = json.loads(seed.read_text())
+        legacy_key = "application|antigravity-account-switcher|profile|first"
+        legacy = json.loads(keys[legacy_key])
+        del legacy["unified_keyring"]
+        del legacy["unified_session"]
+        keys[legacy_key] = json.dumps(legacy)
+        seed.write_text(json.dumps(keys))
+
         invoke("switch", "first", "--close", "--launch", "--require-saved", "--graceful-only", "--from-profile", "second")
         await_launch(6)
         assert profiles()["active"] == ["first"]

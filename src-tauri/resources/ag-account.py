@@ -651,8 +651,19 @@ def transactional_apply(target: dict[str, Any], require_oauth_after: bool = True
 def state_parts(envelope: dict[str, Any]) -> dict[str, str]:
     # Only compare states reachable during this transaction. Never overwrite
     # an independent sign-in made after a crash.
-    return {key: hashlib.sha256(json.dumps(envelope[key], sort_keys=True).encode()).hexdigest()
-            for key in ("database", "official_keyring", "unified_keyring", "unified_session")}
+    # Older saved profiles only contained the classic keyring slot.
+    # Compare missing fields as the empty slot and marker that applying
+    # such a profile creates. Keep the saved profile itself unchanged.
+    parts = {
+        "database": envelope["database"],
+        "official_keyring": envelope["official_keyring"],
+        "unified_keyring": envelope.get("unified_keyring", keyring_entry(None)),
+        "unified_session": envelope.get("unified_session", False),
+    }
+    return {
+        key: hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+        for key, value in parts.items()
+    }
 
 
 def journal_create(identifier: str, backup: Path, target: dict[str, Any]) -> None:

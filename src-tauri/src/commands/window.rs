@@ -1,7 +1,7 @@
 //! Window and tray popup management commands.
 
 use std::{
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -155,10 +155,73 @@ pub fn toggle_main_fullscreen(app: AppHandle) -> Result<(), String> {
     }
 }
 
-/// Quit the whole application from the tray.
+const QUIT_TIMEOUT: Duration = Duration::from_secs(15);
+static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "linux")]
+static QUIT_WAITING_FOR_SCAN: AtomicBool = AtomicBool::new(false);
+
+/// Quit the entire Switcher from the main window or the tray.
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
+    request_quit(&app);
+}
+
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    if QUIT_REQUESTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // A native thread keeps the deadline independent of the window event loop.
+    std::thread::spawn(|| {
+        std::thread::sleep(QUIT_TIMEOUT);
+        force_quit();
+    });
+
+    #[cfg(target_os = "linux")]
+    if let Some(window) = app.get_webview_window("main") {
+        let handle = window.clone();
+        let quitting = app.clone();
+        if window.run_on_main_thread(move || {
+            if let Ok(native) = handle.gtk_window() {
+                crate::window_placement::record(&native);
+            }
+            quitting.exit(0);
+        }).is_ok() {
+            return;
+        }
+    }
+
     app.exit(0);
+}
+
+#[cfg(unix)]
+fn force_quit() -> ! {
+    // Skip exit handlers if the normal shutdown is stuck in one. This exits
+    // this process only, so independent desktop applications keep running.
+    unsafe { libc::_exit(124) }
+}
+
+#[cfg(not(unix))]
+fn force_quit() -> ! {
+    std::process::exit(124)
+}
+
+#[cfg(target_os = "linux")]
+pub fn wait_for_scan_before_quit<R: Runtime>(app: &AppHandle<R>) {
+    if !QUIT_REQUESTED.load(Ordering::SeqCst) {
+        restore_main_window(app);
+        return;
+    }
+    if QUIT_WAITING_FOR_SCAN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while crate::providers::antigravity::profiles::scan::is_running() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        QUIT_WAITING_FOR_SCAN.store(false, Ordering::SeqCst);
+        app.exit(0);
+    });
 }
 
 #[derive(serde::Serialize)]

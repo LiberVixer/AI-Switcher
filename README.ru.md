@@ -5,10 +5,10 @@
   <p><strong>Аккаунты Codex, Claude и Google Antigravity в одном окне.</strong><br>Смотри, какой аккаунт активен, проверяй остатки лимитов и переключай свои аккаунты из окна или трея.</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Скачать · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">Что нового</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">Исходники</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">Что нового</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">Исходники</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/ru/codex.webp"><img src="docs/screenshots/ru/codex.webp" width="840" alt="Codex · Русский"></a>
 </div>
 
@@ -46,15 +46,15 @@
 Скачай пакет amd64 для Linux Mint, Ubuntu или совместимого дистрибутива. Установи его через менеджер пакетов и открой AI Switcher. Язык меняется в разделе «Настройки → Общие настройки».
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## Сборка и участие в проекте
 
-Исходники доступны по лицензии MIT. Выпуск 0.5.0 основан на Codex Switcher 0.2.29. В руководстве описаны настройка, зашифрованный экспорт, локальная веб-панель и сборка из исходников.
+Исходники доступны по лицензии MIT. Выпуск 0.5.13 основан на Codex Switcher 0.2.29. В руководстве описаны настройка, зашифрованный экспорт, локальная веб-панель и сборка из исходников.
 
-[Руководство на английском](docs/guide.md) · [Исходники · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Как помочь проекту](CONTRIBUTING.md) · [История версий](CHANGELOG.md) · [MIT](LICENSE)
+[Руководство на английском](docs/guide.md) · [Исходники · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Как помочь проекту](CONTRIBUTING.md) · [История версий](CHANGELOG.md) · [MIT](LICENSE)
 
 [Сообщить об ошибке](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Обсуждения](https://github.com/LiberVixer/AI-Switcher/discussions) · [Безопасность](SECURITY.md) · [Поделиться](branding/README.md)

@@ -4,6 +4,10 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+#[path = "desktop_last_thread.rs"]
+mod desktop_last_thread;
+
 #[cfg(windows)]
 #[path = "windows_window_placement.rs"]
 mod windows_window_placement;
@@ -25,6 +29,8 @@ enum DesktopTarget {
 pub(super) struct CapturedDesktop {
     pid: u32,
     target: DesktopTarget,
+    #[cfg(target_os = "linux")]
+    last_thread: Option<uuid::Uuid>,
     #[cfg(windows)]
     window_placement: Option<WindowPlacement>,
     #[cfg(windows)]
@@ -37,11 +43,20 @@ impl CapturedDesktop {
         Self {
             pid,
             target,
+            #[cfg(target_os = "linux")]
+            last_thread: None,
             #[cfg(windows)]
             window_placement: None,
             #[cfg(windows)]
             windows_executable: String::new(),
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn capture_last_thread(desktops: &mut [CapturedDesktop]) {
+    if let Some(desktop) = desktops.first_mut() {
+        desktop.last_thread = desktop_last_thread::capture();
     }
 }
 
@@ -369,19 +384,36 @@ pub async fn reopen_closed_codex_desktop(
         &mut *PENDING_REOPEN.lock().map_err(|e| e.to_string())?,
         &token,
     )?;
+    #[cfg(target_os = "linux")]
+    let last_thread = desktops.iter().find_map(|desktop| desktop.last_thread);
+    #[cfg(not(target_os = "linux"))]
+    let last_thread: Option<uuid::Uuid> = None;
+    let verified = match expected_account_id.as_deref() {
+        Some(expected) => goal_account_matches(Some(expected)).await,
+        None => recover_goals != Some(true),
+    };
     if recover_goals == Some(true) {
         tokio::task::spawn_blocking(super::ensure_codex_not_running)
             .await
             .map_err(|e| e.to_string())??;
         // A tray switch can win the lock before either kind of reopen. In that
         // case launch Desktop normally but discard both Goals and queued recovery.
-        let verified = goal_account_matches(expected_account_id.as_deref()).await;
-        crate::commands::session_recovery::prepare_reopen_recovery(verified).await?;
+        crate::commands::session_recovery::prepare_reopen_recovery(
+            verified, last_thread.zip(expected_account_id.clone()),
+        ).await?;
     }
+    #[cfg(target_os = "linux")]
+    let startup_url = match last_thread.filter(|_| verified) {
+        Some(id) => Some(format!("codex://threads/{id}")),
+        None if recover_goals == Some(true) => crate::commands::session_recovery::recovery_start_url()?,
+        None => None,
+    };
+    #[cfg(not(target_os = "linux"))]
+    let startup_url: Option<String> = None;
     tokio::task::spawn_blocking(move || {
         super::ensure_codex_not_running()?;
         for desktop in &desktops {
-            if !launch_desktop(&desktop.target) {
+            if !launch_desktop(&desktop.target, startup_url.as_deref()) {
                 return Err("Could not launch Codex desktop. The account change was not undone. Open Codex manually.".into());
             }
         }
@@ -471,10 +503,10 @@ fn wait_for_desktops(
     }
 }
 
-fn launch_desktop(target: &DesktopTarget) -> bool {
+fn launch_desktop(target: &DesktopTarget, _startup_url: Option<&str>) -> bool {
     match target {
         #[cfg(target_os = "linux")]
-        DesktopTarget::LinuxChatGpt => launch_linux_chatgpt(None).is_ok(),
+        DesktopTarget::LinuxChatGpt => launch_linux_chatgpt(_startup_url).is_ok(),
         #[cfg(target_os = "macos")]
         DesktopTarget::MacBundle(bundle) => {
             is_codex_bundle(bundle)

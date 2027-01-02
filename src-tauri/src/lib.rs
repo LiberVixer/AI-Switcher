@@ -145,19 +145,24 @@ pub fn run() {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    #[cfg(target_os = "macos")]
-                    if commands::should_prompt_for_close_behavior() {
-                        let payload = commands::window::next_close_behavior_prompt_payload();
-                        let app_handle = tauri::Manager::app_handle(window);
-                        commands::window::schedule_close_behavior_prompt_fallback(
-                            app_handle.clone(),
-                            payload.request_id,
-                        );
-                        let _ =
-                            window.emit(commands::window::CLOSE_BEHAVIOR_REQUESTED_EVENT, payload);
-                        return;
+                    #[cfg(target_os = "linux")]
+                    commands::window::request_quit(window.app_handle());
+                    #[cfg(not(target_os = "linux"))]
+                    {
+                        #[cfg(target_os = "macos")]
+                        if commands::should_prompt_for_close_behavior() {
+                            let payload = commands::window::next_close_behavior_prompt_payload();
+                            let app_handle = tauri::Manager::app_handle(window);
+                            commands::window::schedule_close_behavior_prompt_fallback(
+                                app_handle.clone(),
+                                payload.request_id,
+                            );
+                            let _ =
+                                window.emit(commands::window::CLOSE_BEHAVIOR_REQUESTED_EVENT, payload);
+                            return;
+                        }
+                        commands::hide_main_window(&tauri::Manager::app_handle(window));
                     }
-                    commands::hide_main_window(&tauri::Manager::app_handle(window));
                 }
             }
         })
@@ -173,6 +178,7 @@ pub fn run() {
             commands::select_tray_tab,
             commands::open_codex_app,
             commands::get_codex_reopen_info,
+            commands::can_switch_codex_early,
             commands::reopen_closed_codex_desktop,
             // Account management
             language::get_ui_language,
@@ -265,7 +271,7 @@ pub fn run() {
                 if providers::antigravity::profiles::scan::is_running() {
                     api.prevent_exit();
                     providers::antigravity::profiles::scan::cancel();
-                    commands::restore_main_window(_app);
+                    commands::window::wait_for_scan_before_quit(_app);
                 }
             }
             #[cfg(target_os = "macos")]

@@ -513,7 +513,7 @@ export function SettingsModal({
               </p>
               <label className="flex items-start gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input type="checkbox" checked={autoSwitchEnabled} onChange={(event) => onAutoSwitchEnabledChange(event.target.checked)} disabled={!desktop} className={CHECKBOX} />
-                {t("Auto-switch when the active account runs out of quota")}
+                {t("Automatically switch Codex accounts")}
               </label>
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 {t("While Switcher is running, check once a minute and use the next saved ChatGPT account with confirmed quota. When only supported desktop sessions are running, automatically close and reopen Codex (even if manual reopening is off) and resume interrupted conversations when enabled above. Use graceful closing unless force close is selected above; unsaved work may be lost. Codex extensions in VS Code and Antigravity are also interrupted after a switch. Pause five minutes after a switch or error.")}

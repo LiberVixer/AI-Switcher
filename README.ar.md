@@ -5,10 +5,10 @@
   <p><strong>حسابات Codex وClaude وGoogle Antigravity في لوحة واحدة.</strong><br>تحقق من الحساب النشط والحصة المتبقية، وبدّل بين حساباتك من النافذة أو علبة النظام.</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>تنزيل · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">ملاحظات الإصدار</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">الشفرة المصدرية</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">ملاحظات الإصدار</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">الشفرة المصدرية</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/ar/codex.webp"><img src="docs/screenshots/ar/codex.webp" width="840" alt="Codex · العربية"></a>
 </div>
 
@@ -46,15 +46,15 @@
 نزّل حزمة Debian بمعمارية amd64 لنظام Linux Mint أو Ubuntu أو توزيعة متوافقة. ثبّتها من مدير الحزم وافتح AI Switcher. اختر لغتك من الإعدادات العامة.
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## البناء والمساهمة
 
-الشفرة المصدرية متاحة بترخيص MIT. يستند الإصدار 0.5.0 إلى Codex Switcher 0.2.29. يشرح الدليل الإعداد والتصدير المشفّر ولوحة الويب المحلية والبناء من المصدر.
+الشفرة المصدرية متاحة بترخيص MIT. يستند الإصدار 0.5.13 إلى Codex Switcher 0.2.29. يشرح الدليل الإعداد والتصدير المشفّر ولوحة الويب المحلية والبناء من المصدر.
 
-[دليل بالإنجليزية](docs/guide.md) · [الشفرة المصدرية · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[دليل بالإنجليزية](docs/guide.md) · [الشفرة المصدرية · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [الإبلاغ عن مشكلة](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [مشاركة](branding/README.md)

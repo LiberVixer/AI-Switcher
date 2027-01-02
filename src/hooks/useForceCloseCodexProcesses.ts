@@ -30,13 +30,14 @@ export function useForceCloseCodexProcesses({
     reopenDesktop = false,
     forceClose = false,
     requireAllDesktops = false,
+    requireIdle = false,
   ) => {
     try {
       setIsForceClosing(true);
 
       const result = await invokeBackend<KillCodexProcessesResult>(
         "kill_codex_processes",
-        { reopenDesktop, forceClose, ...(requireAllDesktops ? { requireAllDesktops: true } : {}) }
+        { reopenDesktop, forceClose, ...(requireAllDesktops ? { requireAllDesktops: true } : {}), ...(requireIdle ? { requireIdle: true } : {}) }
       );
       const latestProcessInfo = await checkProcesses();
       const remainingCount = latestProcessInfo?.count ?? processCount;

@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "На GitHub вышла другая версия. Проверьте обновления ещё раз.",
   "Package installation failed. Check the system package manager.": "Не удалось установить пакет. Проверьте системный менеджер пакетов.",
   "Close Antigravity after saving your work, then try again.": "Сохраните работу, закройте Antigravity и повторите попытку.",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не ответила вовремя. Проверьте связку ключей и повторите попытку."
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не ответила вовремя. Проверьте связку ключей и повторите попытку.",
+  "Outdated quota reading": "Данные устарели",
+  "Reset time unknown": "Время сброса неизвестно",
+  "Urgent weekly reset": "Скоро сброс недельного лимита",
+  "Weekly reset within 24 hours": "Сброс недельного лимита в течение 24 часов",
+  "Waiting for Codex to finish before switching to an urgent account.": "Ждём завершения запроса Codex перед переключением на аккаунт с ближайшим сбросом.",
+  "Switching to an account with an urgent weekly reset…": "Переключаемся на аккаунт с ближайшим недельным сбросом…",
+  "Automatically switch Codex accounts": "Автоматически переключать аккаунты Codex",
+  "Limit reset": "Сброс лимита",
+  "Remaining quota": "Остаток лимита",
+  "Subscription expiry": "Срок действия",
+  "Auto-switch priority": "Приоритет автопереключения",
+  "Sort ascending": "По возрастанию",
+  "Sort descending": "По убыванию"
 }

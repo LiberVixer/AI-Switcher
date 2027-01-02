@@ -256,8 +256,10 @@ the account's email and limits from the output of `agy`.
   The weekly bar uses Gemini limits on this tab and Codex limits on the Codex tab.
   Readings past their reset time or with a failed last check are marked as outdated.
   Failed profiles remain visible and are excluded from automatic switching until a successful check.
-  Green shows the average remaining percentage. Blue and gray divide the used portion
-  by time elapsed and time left in the week ending at the nearest upcoming reset.
+  Green shows the remaining quota. On each quota bar, blue grows from left to right
+  as time elapses and gray shows the time left until reset. Both are fractions of the used portion.
+  The combined weekly bar uses the nearest upcoming reset. If there is no timing
+  information, the used portion stays gray.
 - **Warm-up** – by hand, automatically after each 5-hour window, or at the times you
   set. It sends one short message to a Gemini model, and to a Claude or GPT model only
   if you choose that too. Nothing is sent when the window is already open or the weekly
@@ -339,32 +341,56 @@ checking for new app servers and a completed protocol exchange, because a
 wrapper can start its server outside that group. Check for a remaining server
 before reopening Desktop manually. Older Codex rollouts without turn
 attribution use message recovery. The entire recovery run is capped
-at two minutes, with live progress in the main window. Results stay visible until
-dismissed, listing every conversation that needs attention with an **Open conversation**
-button. Conversations not attempted before the limit are listed too; pending messages
+at two minutes, with live progress in the main window. Successful and empty
+reports close after three minutes. Reports that need attention stay visible
+and offer an **Open conversation** button for affected chats. Conversations not
+attempted before the limit are listed too; pending messages
 and their receipts are kept to prevent duplicate continuations. A failed or timed-out delivery
 is shown in the result. Each continuation includes a unique recovery marker, so
 unrelated turns cannot confirm it. If the CLI fails or times out before confirming
 queue acceptance, delivery is reported as unknown and requires queue inspection
 before resubmitting. Unconfirmed deliveries are remembered across Switcher
 restarts, so retrying opens the pending chat without adding another continuation.
+When the ID in a rollout filename differs from the ID in its metadata, Switcher
+verifies both against the local Codex index. It opens the indexed conversation
+and moves its existing recovery item from the old ID when needed.
+On Linux, Switcher opens the last viewed local Codex chat when it can read the
+saved route for the outgoing account. If recovery opens other chats, Switcher
+returns to the last viewed chat after the recovery run. When the saved route
+is unavailable, Switcher can open the recovery conversation at desktop startup.
+If the queued turn has yet to start, Switcher retries opening the conversation
+within the recovery deadline. Each retry uses the original queue item.
 Recovery receipts retain safe CLI exit-status or 10-second timeout details across retries. CLI output is not stored. Older receipts remain readable but may lack those details. User-created forks remain eligible for recovery.
 This flow applies to switches through the main window that close and reopen Codex;
 tray-only switches and switches made while Codex is already closed do not run it.
 
 ## Automatic account switching
 
-Enable **Auto-switch when the active account runs out of quota** in Settings.
+Enable **Automatically switch Codex accounts** in Settings.
 It is off by default. While the desktop Switcher is running, it checks once a
 minute and confirms exhaustion at 100% of either reported usage window. Accounts
 with credits available are still usable. Unknown quota and failed usage requests
 never trigger switching.
 
-Switcher checks other saved ChatGPT accounts in order, starting after the current
-account and wrapping around. It verifies available quota before switching, skips
-API-key accounts, and leaves the current account alone when none is available.
-It rechecks the active account before acting so a manual switch or quota reset
-cancels the automatic decision.
+Switcher requires confirmed remaining quota in both windows on the destination
+account. Accounts with weekly quota left show ⚡ when the reset is within 24 hours
+and 🔥 when it is within 4 hours and 30 minutes. It tries 🔥 accounts first and ⚡
+accounts second, starting with the earliest reset in each tier. For the other
+accounts it starts with the largest weekly remainder. The largest remainder breaks
+a tie between urgent reset times.
+
+Choose **Auto-switch priority** under **Other Accounts** in Codex to see this order
+from the latest usage readings. The arrow switches between highest and lowest
+eligible priority first. The same arrow reverses sorting by limit reset,
+remaining quota or subscription expiry.
+
+An earlier 🔥 reset can also prompt a switch while the current account still has
+quota. On Linux, this happens with Codex closed or when the supported desktop's
+open chat logs confirm that its turns have finished. Unverified activity and
+other Codex sessions defer the early switch. The early switch always asks the
+desktop to close gracefully. When conversation recovery is enabled, it restores
+chats stopped by a quota error during an early switch. Switcher rechecks the
+destination quota and active account before acting.
 
 When every active Codex session is a supported desktop app, enabling this setting
 permits automatically closing, switching, and reopening without the manual

@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "La version a changé. Relancez la recherche de mises à jour.",
   "Package installation failed. Check the system package manager.": "Échec de l’installation. Vérifiez le gestionnaire de paquets.",
   "Close Antigravity after saving your work, then try again.": "Enregistrez votre travail, fermez Antigravity et réessayez.",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Délai dépassé. Vérifiez le trousseau de clés et réessayez."
+  "Antigravity took too long to respond. Check the keyring and try again.": "Délai dépassé. Vérifiez le trousseau de clés et réessayez.",
+  "Outdated quota reading": "Relevé de quota périmé",
+  "Reset time unknown": "Heure de réinitialisation inconnue",
+  "Urgent weekly reset": "Réinitialisation hebdomadaire imminente",
+  "Weekly reset within 24 hours": "Réinitialisation hebdomadaire dans les 24 heures",
+  "Waiting for Codex to finish before switching to an urgent account.": "En attente de la fin de la requête Codex avant de passer à un compte dont le quota sera bientôt réinitialisé.",
+  "Switching to an account with an urgent weekly reset…": "Passage à un compte dont le quota hebdomadaire sera bientôt réinitialisé…",
+  "Automatically switch Codex accounts": "Changer automatiquement de compte Codex",
+  "Limit reset": "Réinitialisation du quota",
+  "Remaining quota": "Quota restant",
+  "Subscription expiry": "Expiration de l’abonnement",
+  "Auto-switch priority": "Priorité de changement automatique",
+  "Sort ascending": "Trier par ordre croissant",
+  "Sort descending": "Trier par ordre décroissant"
 }

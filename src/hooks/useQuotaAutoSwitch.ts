@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { t, useLanguage } from "../i18n";
-import type { AccountInfo } from "../types";
+import type { AccountInfo, UsageInfo } from "../types";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
-import { AUTO_SWITCH_COOLDOWN_MS, AUTO_SWITCH_INTERVAL_MS, checkQuotaAutoSwitch } from "../lib/quotaAutoSwitch";
+import { AUTO_SWITCH_COOLDOWN_MS, AUTO_SWITCH_INTERVAL_MS, checkQuotaAutoSwitch, type QuotaSample } from "../lib/quotaAutoSwitch";
 
 export function useQuotaAutoSwitch(options: {
   enabled: boolean;
   blocked: () => boolean;
-  switchAccount: (target: AccountInfo, sourceId: string, reopen: boolean) => Promise<void>;
+  switchAccount: (target: AccountInfo, sourceId: string, reopen: boolean, early: boolean) => Promise<void>;
+  cache: Map<string, QuotaSample>;
+  onUsage: (usage: UsageInfo) => void;
 }) {
   useLanguage();
   const latest = useRef(options);
@@ -49,10 +51,12 @@ export function useQuotaAutoSwitch(options: {
             } finally { if (timer) clearTimeout(timer); }
           },
           cancelled: () => cancelRequested.current || disposed || !latest.current.enabled || latest.current.blocked(),
+          cache: latest.current.cache,
+          onUsage: latest.current.onUsage,
           switchAccount: async (...args) => {
             switching.current = true;
             setBusy(true);
-            setStatus("Quota exhausted. Switching accounts…");
+            setStatus(args[3] ? "Switching to an account with an urgent weekly reset…" : "Quota exhausted. Switching accounts…");
             await latest.current.switchAccount(...args);
           },
         });

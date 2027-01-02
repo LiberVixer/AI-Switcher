@@ -1,3 +1,7 @@
+import { QuotaTrack } from "./QuotaTrack";
+import { useQuotaClock } from "../hooks/useQuotaClock";
+import { quotaSegments } from "../lib/quotaSegments";
+import { quotaWindows } from "../lib/quotaWindows";
 import { resetCountdown } from "../lib/usageTime";
 import { clockOptions } from "../lib/clockFormat";
 import { t } from "../i18n";
@@ -48,41 +52,30 @@ function RateLimitBar({
   compact?: boolean;
   savedReading?: boolean;
 }) {
-  // Calculate remaining percentage
-  const remainingPercent = Math.max(0, 100 - usedPercent);
-  
-  // Color based on remaining (green = plenty left, red = almost none left)
-  const colorClass =
-    remainingPercent <= 10
-      ? "bg-red-500"
-      : remainingPercent <= 30
-        ? "bg-amber-500"
-        : "bg-emerald-500";
+  const now = useQuotaClock();
+  const segments = quotaSegments(usedPercent, resetsAt, windowMinutes, now);
+  const remainingLabel = t("{0}% left", segments.remaining.toFixed(0));
 
   const windowLabel = formatWindowDuration(windowMinutes);
-  const pastReset = savedReading && !!resetsAt && resetsAt * 1000 <= Date.now();
-  const resetLabel = pastReset ? null : resetCountdown(resetsAt);
+  const pastReset = savedReading && !!resetsAt && resetsAt <= now;
+  const resetLabel = pastReset ? t("Outdated quota reading") : resetCountdown(resetsAt, now);
   const exactResetLabel = formatExactResetTime(resetsAt);
   const displayLabel = explicitLabel ?? (windowLabel ? t("{0} limit", windowLabel) : label);
+
+  const details = [remainingLabel, resetLabel ?? t("Reset time unknown"), exactResetLabel].filter(Boolean).join(" · ");
 
   return (
     <div className={compact ? "min-w-0" : "space-y-1"}>
       <div className={`flex justify-between text-gray-500 dark:text-gray-400 ${compact ? "gap-1 text-[11px] leading-[14px]" : "gap-2 text-xs"}`}>
         <span className={compact ? "min-w-0 truncate" : "max-w-[45%] shrink-0 [overflow-wrap:anywhere]"} title={compact ? displayLabel : undefined}>{displayLabel}</span>
         <span className={compact ? "shrink-0 whitespace-nowrap text-right tabular-nums" : "text-right text-balance"}
-          title={compact ? [t("{0}% left", remainingPercent.toFixed(0)), resetLabel, exactResetLabel].filter(Boolean).join(" · ") : undefined}>
-          <span className="inline-block">{compact ? `${remainingPercent.toFixed(0)}%` : t("{0}% left", remainingPercent.toFixed(0))}</span>
-          {resetLabel && <> · <span className="inline-block">{compact ? resetCountdown(resetsAt, undefined, true) : resetLabel}</span></>}
-          {pastReset && <> · <span className="inline-block">{exactResetLabel}</span></>}
+          title={compact ? details : undefined}>
+          <span className="inline-block">{compact ? `${segments.remaining.toFixed(0)}%` : remainingLabel}</span>
+          {resetLabel && <> · <span className="inline-block">{compact && !pastReset ? resetCountdown(resetsAt, now, true) : resetLabel}</span></>}
           {!compact && resetLabel && exactResetLabel && <> <span className="inline-block">({exactResetLabel})</span></>}
         </span>
       </div>
-      <div className={`${compact ? "h-[3px]" : "h-1.5"} bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden`}>
-        <div
-          className={`h-full transition-all duration-300 ${colorClass}`}
-          style={{ width: `${Math.min(remainingPercent, 100)}%` }}
-        ></div>
-      </div>
+      <QuotaTrack segments={segments} label={displayLabel} details={details} className={compact ? "h-[3px]" : "h-1.5"} />
     </div>
   );
 }
@@ -127,11 +120,9 @@ export function UsageBar({
     );
   }
 
-  const multiWindows = usage.windows && usage.windows.length > 0 ? usage.windows : null;
-  const hasPrimary = usage.primary_used_percent !== null && usage.primary_used_percent !== undefined;
-  const hasSecondary = usage.secondary_used_percent !== null && usage.secondary_used_percent !== undefined;
+  const windows = quotaWindows(usage);
 
-  if (!multiWindows && !hasPrimary && !hasSecondary) {
+  if (!windows.length) {
     return (
       <div className="text-xs text-gray-400 dark:text-gray-500 italic py-1">
         {t("No rate limit data")}
@@ -141,43 +132,25 @@ export function UsageBar({
 
   return (
     <div className={compact ? "grid gap-x-4 gap-y-0.5 @min-[36rem]:grid-cols-2" : "space-y-2"}>
-      {multiWindows ? (
-        multiWindows.map((win) => (
+      {windows.map((win) => {
+        let label = t(win.label);
+        const explicit = win.id !== "primary" && win.id !== "secondary";
+        if (explicit && compact && win.window_minutes) {
+          label = label.replace(/\([^()]+\)$/, `(${formatWindowDuration(win.window_minutes)})`);
+        }
+        return (
           <RateLimitBar
             key={win.id}
-            label={win.label}
-            explicitLabel={compact && win.window_minutes
-              ? t(win.label).replace(/\([^()]+\)$/, `(${formatWindowDuration(win.window_minutes)})`)
-              : t(win.label)}
+            label={label}
+            explicitLabel={explicit ? label : undefined}
             usedPercent={win.used_percent}
             windowMinutes={win.window_minutes}
             resetsAt={win.resets_at}
             compact={compact}
             savedReading={savedReading}
           />
-        ))
-      ) : (
-        <>
-          {hasPrimary && (
-            <RateLimitBar
-              label={t("5h Limit")}
-              usedPercent={usage.primary_used_percent!}
-              windowMinutes={usage.primary_window_minutes}
-              resetsAt={usage.primary_resets_at}
-              compact={compact}
-            />
-          )}
-          {hasSecondary && (
-            <RateLimitBar
-              label={t("Weekly Limit")}
-              usedPercent={usage.secondary_used_percent!}
-              windowMinutes={usage.secondary_window_minutes}
-              resetsAt={usage.secondary_resets_at}
-              compact={compact}
-            />
-          )}
-        </>
-      )}
+        );
+      })}
       {usage.credits_balance && (
         <div className="text-xs text-gray-500 dark:text-gray-400">
           {t("Credits:")} {usage.credits_balance}

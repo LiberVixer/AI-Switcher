@@ -136,6 +136,52 @@ pub(crate) fn is_codex_running_switch_block(error: &str) -> bool {
     error.starts_with(CODEX_RUNNING_SWITCH_BLOCKED_PREFIX)
 }
 
+#[tauri::command]
+pub async fn can_switch_codex_early() -> Result<bool, String> {
+    tokio::task::spawn_blocking(|| {
+        let roots = find_codex_sessions()?;
+        Ok(codex_idle_for_early_switch(&roots))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "linux")]
+fn codex_idle_for_early_switch(roots: &[u32]) -> bool {
+    use super::running_recovery::{has_finished_turn, linux_open_rollouts};
+
+    let inspect = || -> Option<_> {
+        let (active, background) = linux_process::inventory().ok()?;
+        if active != roots || !roots.iter().all(|pid| linux_process::is_chatgpt_root(*pid)) {
+            return None;
+        }
+        let snapshot = read_unix_process_snapshot()?;
+        let targets = expand_process_targets(roots, Some(&snapshot));
+        if background.iter().any(|pid| !targets.contains(pid)) {
+            return None;
+        }
+        let paths = linux_open_rollouts(&targets, true).ok()?;
+        paths.into_iter().map(|path| {
+            let metadata = std::fs::metadata(&path).ok()?;
+            Some((path, (metadata.len(), metadata.modified().ok()?)))
+        }).collect::<Option<HashMap<_, _>>>()
+    };
+
+    let Some(open) = inspect() else { return false };
+    if roots.is_empty() {
+        return true;
+    }
+    // A missing log or a partial last line cannot establish a safe stopping point.
+    !open.is_empty()
+        && open.keys().all(|path| has_finished_turn(path))
+        && inspect().is_some_and(|latest| latest == open)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn codex_idle_for_early_switch(roots: &[u32]) -> bool {
+    roots.is_empty() && find_codex_processes().is_ok_and(|(_, background)| background == 0)
+}
+
 /// Close active Codex processes that currently block account switching.
 /// Graceful close is the default; force close must be explicitly requested.
 #[tauri::command]
@@ -143,12 +189,14 @@ pub async fn kill_codex_processes(
     reopen_desktop: Option<bool>,
     force_close: Option<bool>,
     require_all_desktops: Option<bool>,
+    require_idle: Option<bool>,
 ) -> Result<KillCodexProcessesResult, String> {
     tokio::task::spawn_blocking(move || {
         close_codex_processes_blocking(
             reopen_desktop.unwrap_or(false),
             force_close.unwrap_or(false),
             require_all_desktops.unwrap_or(false),
+            require_idle.unwrap_or(false),
         )
     })
     .await
@@ -159,13 +207,14 @@ fn close_codex_processes_blocking(
     reopen_desktop: bool,
     force_close: bool,
     require_all_desktops: bool,
+    require_idle: bool,
 ) -> Result<KillCodexProcessesResult, String> {
     close_codex_processes_with(
         reopen_desktop,
         force_close,
         require_all_desktops,
         || {
-            if require_all_desktops {
+            if require_all_desktops || require_idle {
                 return find_codex_sessions();
             }
             find_codex_processes()
@@ -173,7 +222,20 @@ fn close_codex_processes_blocking(
                 .map_err(|e| e.to_string())
         },
         desktop_reopen::capture_desktops,
-        terminate_codex_processes,
+        |pids, desktops, force| {
+            if require_idle && !codex_idle_for_early_switch(pids) {
+                return Err("Waiting for Codex to finish before switching to an urgent account.".into());
+            }
+            #[cfg(target_os = "linux")]
+            let desktops = {
+                let mut desktops = desktops;
+                if reopen_desktop {
+                    desktop_reopen::capture_last_thread(&mut desktops);
+                }
+                desktops
+            };
+            Ok(terminate_codex_processes(pids, desktops, force && !require_idle))
+        },
     )
 }
 
@@ -187,7 +249,7 @@ fn close_codex_processes_with(
         &[u32],
         Vec<desktop_reopen::CapturedDesktop>,
         bool,
-    ) -> KillCodexProcessesResult,
+    ) -> Result<KillCodexProcessesResult, String>,
 ) -> Result<KillCodexProcessesResult, String> {
     let pids = find_roots()?;
     let desktops = if require_all_desktops {
@@ -213,7 +275,7 @@ fn close_codex_processes_with(
     } else {
         desktops
     };
-    Ok(terminate(&pids, desktops, force_close))
+    terminate(&pids, desktops, force_close)
 }
 
 fn terminate_codex_processes(
@@ -1540,12 +1602,12 @@ mod tests {
                     super::desktop_reopen::test_captured_desktop(102),
                 ])
             },
-            |pids, desktops, force| super::KillCodexProcessesResult {
+            |pids, desktops, force| Ok(super::KillCodexProcessesResult {
                 targeted_count: pids.len(),
                 killed_pids: pids.to_vec(),
                 failed_pids: if force { vec![1] } else { vec![] },
                 reopen_token: (desktops.len() == 2).then(|| "token".into()),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(closed.killed_pids, vec![101, 102]);
@@ -1557,12 +1619,12 @@ mod tests {
             false,
             || Ok(vec![101, 202]),
             |_| Ok(vec![super::desktop_reopen::test_captured_desktop(101)]),
-            |pids, desktops, _| super::KillCodexProcessesResult {
+            |pids, desktops, _| Ok(super::KillCodexProcessesResult {
                 targeted_count: pids.len(),
                 killed_pids: pids.to_vec(),
                 failed_pids: vec![],
                 reopen_token: (desktops.len() == 1).then(|| "manual-token".into()),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(manual.killed_pids, vec![101, 202]);

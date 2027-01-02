@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "تغير الإصدار. تحقق من التحديثات مجددًا.",
   "Package installation failed. Check the system package manager.": "تعذر تثبيت الحزمة. تحقق من مدير الحزم.",
   "Close Antigravity after saving your work, then try again.": "احفظ عملك وأغلق Antigravity ثم أعد المحاولة.",
-  "Antigravity took too long to respond. Check the keyring and try again.": "انتهت مهلة Antigravity. تحقق من حلقة المفاتيح وحاول مجددًا."
+  "Antigravity took too long to respond. Check the keyring and try again.": "انتهت مهلة Antigravity. تحقق من حلقة المفاتيح وحاول مجددًا.",
+  "Outdated quota reading": "قراءة الحصة قديمة",
+  "Reset time unknown": "وقت إعادة التعيين غير معروف",
+  "Urgent weekly reset": "إعادة تعيين الحصة الأسبوعية وشيكة",
+  "Weekly reset within 24 hours": "إعادة تعيين الحصة الأسبوعية خلال 24 ساعة",
+  "Waiting for Codex to finish before switching to an urgent account.": "جارٍ انتظار انتهاء طلب Codex قبل التبديل إلى حساب اقترب موعد إعادة تعيين حصته.",
+  "Switching to an account with an urgent weekly reset…": "جارٍ التبديل إلى حساب اقترب موعد إعادة تعيين حصته الأسبوعية…",
+  "Automatically switch Codex accounts": "تبديل حسابات Codex تلقائيًا",
+  "Limit reset": "إعادة تعيين الحد",
+  "Remaining quota": "الحصة المتبقية",
+  "Subscription expiry": "انتهاء الاشتراك",
+  "Auto-switch priority": "أولوية التبديل التلقائي",
+  "Sort ascending": "ترتيب تصاعدي",
+  "Sort descending": "ترتيب تنازلي"
 }

@@ -498,7 +498,7 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 
     match item_id {
         OPEN_ITEM_ID => show_main_window(app),
-        QUIT_ITEM_ID => app.exit(0),
+        QUIT_ITEM_ID => crate::commands::window::request_quit(app),
         _ => {
             let Some(account_id) = item_id.strip_prefix(ACCOUNT_ITEM_PREFIX) else {
                 return;

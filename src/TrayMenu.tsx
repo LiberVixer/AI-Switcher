@@ -1,3 +1,6 @@
+import { QuotaTrack } from "./components/QuotaTrack";
+import { useQuotaClock } from "./hooks/useQuotaClock";
+import { quotaSegments } from "./lib/quotaSegments";
 import { shownWindows, type ShownWindow } from "./lib/trayWindows";
 import { resetCountdown } from "./lib/usageTime";
 import { formatClock } from "./lib/clockFormat";
@@ -56,21 +59,19 @@ function formatPlan(plan: string | null): string | null {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-// Color classes for a rate-limit window based on remaining %, matching the main app.
-function remainingTone(remaining: number): { text: string; bar: string; dot: string } {
+// Keep low-quota warnings on the labels and dots.
+function remainingTone(remaining: number): { text: string; dot: string } {
   if (remaining <= 10) {
-    return { text: "text-red-700 dark:text-red-300", bar: "bg-red-500", dot: "bg-red-500" };
+    return { text: "text-red-700 dark:text-red-300", dot: "bg-red-500" };
   }
   if (remaining <= 30) {
     return {
       text: "text-amber-800 dark:text-amber-300",
-      bar: "bg-amber-500",
       dot: "bg-amber-500",
     };
   }
   return {
     text: "text-emerald-800 dark:text-emerald-300",
-    bar: "bg-emerald-500",
     dot: "bg-emerald-500",
   };
 }
@@ -78,11 +79,12 @@ function remainingTone(remaining: number): { text: string; bar: string; dot: str
 function formatExactResetTime(
   resetAt: number | null | undefined,
   isLongWindow: boolean,
+  now: number,
 ): string | null {
   if (!resetAt) return null;
 
   const date = new Date(resetAt * 1000);
-  const diff = resetAt - Math.floor(Date.now() / 1000);
+  const diff = resetAt - now;
 
   if (isLongWindow && diff > 86_400) {
     return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
@@ -126,6 +128,7 @@ function retainUsageForAccounts<T extends { id: string }>(
 }
 
 function TrayMenu() {
+  const now = useQuotaClock();
   const [activeTab, setActiveTab] = useState<ProviderTab>("codex");
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [providerAccounts, setProviderAccounts] = useState<ProviderAccountInfo[]>([]);
@@ -530,10 +533,12 @@ function TrayMenu() {
   const renderWindowBars = (windows: ShownWindow[]) => (
     <span className="mt-1.5 block space-y-1.5">
       {windows.map((w) => {
-        const remaining = Math.min(100, Math.max(0, 100 - w.used));
+        const segments = quotaSegments(w.used, w.resetAt, w.windowMinutes, now);
+        const remaining = segments.remaining;
         const tone = remainingTone(remaining);
-        const reset = resetCountdown(w.resetAt);
-        const exactReset = formatExactResetTime(w.resetAt, w.isLongWindow);
+        const stale = activeTab === "antigravity" && w.resetAt != null && w.resetAt <= now;
+        const reset = stale ? t("Outdated quota reading") : resetCountdown(w.resetAt, now);
+        const exactReset = formatExactResetTime(w.resetAt, w.isLongWindow, now);
         return (
           <span key={w.label} className="block">
             <span className="flex items-center gap-1">
@@ -542,12 +547,12 @@ function TrayMenu() {
               </span>
               <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
             </span>
-            <span className="mt-0.5 block h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800">
-              <span
-                className={`block h-full rounded-full ${tone.bar}`}
-                style={{ width: `${remaining}%` }}
-              />
-            </span>
+            <QuotaTrack
+              segments={segments}
+              label={w.label}
+              details={[t("{0}% left", remaining.toFixed(0)), reset ?? t("Reset time unknown"), exactReset].filter(Boolean).join(" · ")}
+              className="mt-0.5 h-1.5"
+            />
             <span className="mt-0.5 flex flex-wrap justify-between gap-x-1 text-[11px] tabular-nums text-gray-600 dark:text-gray-300">
               <span className={`font-medium ${tone.text}`}>{t("{0}% left", remaining.toFixed(0))}</span>
               {reset && (

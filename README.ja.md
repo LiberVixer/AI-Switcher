@@ -5,10 +5,10 @@
   <p><strong>Codex、Claude、Google Antigravity のアカウントを一つの画面で管理。</strong><br>現在のログインと残りの利用枠を確認し、ウィンドウやシステムトレイから自分のアカウントを切り替えられます。</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>ダウンロード · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">リリースノート</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">ソースコード</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">リリースノート</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">ソースコード</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/ja/codex.webp"><img src="docs/screenshots/ja/codex.webp" width="840" alt="Codex · 日本語"></a>
 </div>
 
@@ -46,15 +46,15 @@
 Linux Mint、Ubuntu または互換のディストリビューション向けに amd64 Debian パッケージをダウンロードします。パッケージマネージャーでインストールして AI Switcher を開き、一般設定から言語を選択します。
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## ビルドと貢献
 
-ソースコードは MIT ライセンスで公開しています。0.5.0 は Codex Switcher 0.2.29 に基づいています。ガイドにはセットアップ、暗号化エクスポート、ローカル Web ダッシュボード、ソースからのビルド手順があります。
+ソースコードは MIT ライセンスで公開しています。0.5.13 は Codex Switcher 0.2.29 に基づいています。ガイドにはセットアップ、暗号化エクスポート、ローカル Web ダッシュボード、ソースからのビルド手順があります。
 
-[英語ガイド](docs/guide.md) · [ソースコード · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[英語ガイド](docs/guide.md) · [ソースコード · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [不具合を報告](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [共有](branding/README.md)

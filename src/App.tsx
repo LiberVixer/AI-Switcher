@@ -119,6 +119,8 @@ function App() {
     loadAccounts,
     refreshUsage,
     refreshSingleUsage,
+    usageSamples,
+    showObservedUsage,
     warmupAccount,
     warmupAllAccounts,
     switchAccount,
@@ -205,7 +207,7 @@ function App() {
   const listedCount = (activeExternalProvider ? providerState.accounts : accounts).length;
   const isAccountSearchEnabled = !isAntigravity && listedCount >= ACCOUNT_SEARCH_THRESHOLD;
   const [listStates, setListStates] = useState<Record<ProviderTab, ListState>>({
-    codex: INITIAL_LIST_STATE,
+    codex: { ...INITIAL_LIST_STATE, sort: "priority_desc" },
     claude: INITIAL_LIST_STATE,
     antigravity: INITIAL_LIST_STATE,
   });
@@ -235,6 +237,15 @@ function App() {
 
   const [autoResumeSessions, setAutoResumeSessions] = useState(() => readAutoResumeSessions());
   const [recoveryState, setRecoveryState] = useState<RecoveryState | null>(null);
+  useEffect(() => {
+    if (recoveryState?.status !== "complete") return;
+    const report = recoveryState.report;
+    if (report.timed_out || report.failed.length || report.unconfirmed?.length) return;
+    const timeout = window.setTimeout(() => {
+      setRecoveryState(current => current === recoveryState ? null : current);
+    }, 3 * 60_000);
+    return () => window.clearTimeout(timeout);
+  }, [recoveryState]);
   const [autoSwitchEnabled, setAutoSwitchEnabled] = useState(readAutoSwitchEnabled);
   const autoSwitchEnabledRef = useRef(autoSwitchEnabled);
   autoSwitchEnabledRef.current = autoSwitchEnabled;
@@ -788,8 +799,10 @@ function App() {
 
   const autoSwitcher = useQuotaAutoSwitch({
     enabled: autoSwitchEnabled,
+    cache: usageSamples,
+    onUsage: showObservedUsage,
     blocked: () => forceCloseInFlightRef.current || switchingId !== null || forceCloseConfirmOpen || isSettingsOpen || isAddModalOpen || reloginAccount !== null || loading,
-    switchAccount: async (target, sourceId, reopen) => {
+    switchAccount: async (target, sourceId, reopen, early) => {
       if (reopen) {
         if (forceCloseInFlightRef.current) throw new Error(t("Another close or switch is in progress"));
         forceCloseInFlightRef.current = true;
@@ -799,6 +812,7 @@ function App() {
             accountId: target.id,
             sourceId,
             forceClose: codexClose.preference === "force",
+            early,
             autoResumeSessions,
             isAutoSwitchEnabled: () => autoSwitchEnabledRef.current,
             invoke: invokeBackend,
@@ -822,6 +836,9 @@ function App() {
         try {
           const current = await invokeBackend<AccountInfo | null>("get_live_active_account_info");
           if (current?.id !== sourceId) throw new Error(t("The active account changed before switching"));
+          if (early && !await invokeBackend<boolean>("can_switch_codex_early")) {
+            throw new Error(t("Waiting for Codex to finish before switching to an urgent account."));
+          }
           if (!autoSwitchEnabledRef.current) throw new Error(t("Auto-switch was turned off"));
           await switchAccount(target.id, sourceId);
         } finally { setSwitchingId(null); }
@@ -1487,10 +1504,10 @@ function App() {
               </div>
               {isTauriRuntime() && !isMacOs && (
                 <button
-                  onClick={() => void getTauriWindow()?.close()}
+                  onClick={() => void invokeBackend("quit_app")}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700 transition-colors hover:bg-red-600 hover:text-white dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-red-600"
-                  aria-label={t("Close window")}
-                  title={t("Close window")}
+                  aria-label={t("Quit")}
+                  title={t("Quit")}
                 >
                   <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                     <path d="M6 6l12 12M18 6L6 18" strokeWidth="2" strokeLinecap="round" />
@@ -1758,6 +1775,7 @@ function App() {
           emptyHint="Add your first Codex account to get started"
           onAdd={() => setIsAddModalOpen(true)}
           hasExpiry
+          codexSort
           compact
           {...listControls}
           renderCard={(account) => (

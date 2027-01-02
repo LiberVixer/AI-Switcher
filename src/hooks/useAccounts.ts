@@ -8,12 +8,14 @@ import type {
 } from "../types";
 import { importAuthFiles, type Addition } from "../lib/accountImport";
 import { invokeBackend, isTauriRuntime, type FileSource } from "../lib/platform";
+import type { QuotaSample } from "../lib/quotaAutoSwitch";
 
 export function useAccounts() {
   const [accounts, setAccounts] = useState<AccountWithUsage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const accountsRef = useRef<AccountWithUsage[]>([]);
+  const usageSamples = useRef(new Map<string, QuotaSample>()).current;
   const metadataRefreshInFlightRef = useRef(new Set<string>());
   // Orders login starts and cancels, so a late cancel never stops a newer login.
   // Kept here because the login dialog is remounted each time it closes.
@@ -74,6 +76,10 @@ export function useAccounts() {
       setLoading(true);
       setError(null);
       const accountList = await invokeBackend<AccountInfo[]>("list_accounts");
+      const savedIds = new Set(accountList.map(account => account.id));
+      for (const id of usageSamples.keys()) {
+        if (!savedIds.has(id)) usageSamples.delete(id);
+      }
       
       if (preserveUsage) {
         // Preserve existing usage data when just updating account info
@@ -97,7 +103,7 @@ export function useAccounts() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [usageSamples]);
 
   const refreshMetadata = useCallback(
     async (
@@ -176,11 +182,13 @@ export function useAccounts() {
         await runWithConcurrency(
           list,
           async (account) => {
+            const checkedAt = Math.floor(Date.now() / 1000);
             try {
               const usage = await invokeBackend<UsageInfo>("get_usage", {
                 accountId: account.id,
               });
               usageResults.set(account.id, usage);
+              usageSamples.set(account.id, { usage, checkedAt });
             } catch (err) {
               console.error("Failed to refresh usage:", err);
               const message = err instanceof Error ? err.message : String(err);
@@ -188,6 +196,7 @@ export function useAccounts() {
                 account.id,
                 buildUsageError(account.id, message, account.plan_type ?? null)
               );
+              usageSamples.set(account.id, { usage: null, checkedAt });
             }
           },
           maxConcurrentUsageRequests
@@ -218,6 +227,7 @@ export function useAccounts() {
       refreshMetadata,
       reportUsageToTray,
       runWithConcurrency,
+      usageSamples,
     ]
   );
 
@@ -225,6 +235,7 @@ export function useAccounts() {
     accountId: string,
     options?: { refreshMetadata?: boolean }
   ) => {
+    const checkedAt = Math.floor(Date.now() / 1000);
     try {
       const account = accountsRef.current.find((item) => item.id === accountId);
       const metadataPromise = options?.refreshMetadata && account
@@ -237,6 +248,7 @@ export function useAccounts() {
         )
       );
       const usage = await invokeBackend<UsageInfo>("get_usage", { accountId });
+      usageSamples.set(accountId, { usage, checkedAt });
       setAccounts((prev) =>
         prev.map((a) =>
           a.id === accountId ? { ...a, usage, usageLoading: false } : a
@@ -246,6 +258,7 @@ export function useAccounts() {
       await metadataPromise;
       return usage;
     } catch (err) {
+      usageSamples.set(accountId, { usage: null, checkedAt });
       console.error("Failed to refresh single usage:", err);
       const message = err instanceof Error ? err.message : String(err);
       setAccounts((prev) =>
@@ -261,7 +274,13 @@ export function useAccounts() {
       );
       throw err;
     }
-  }, [buildUsageError, refreshMetadata, reportUsageToTray]);
+  }, [buildUsageError, refreshMetadata, reportUsageToTray, usageSamples]);
+
+  const showObservedUsage = useCallback((usage: UsageInfo) => {
+    setAccounts((previous) => previous.map(account =>
+      account.id === usage.account_id ? { ...account, usage } : account
+    ));
+  }, []);
 
   const warmupAccount = useCallback(async (accountId: string) => {
     try {
@@ -440,6 +459,8 @@ export function useAccounts() {
     loadAccounts,
     refreshUsage,
     refreshSingleUsage,
+    usageSamples,
+    showObservedUsage,
     warmupAccount,
     warmupAllAccounts,
     switchAccount,

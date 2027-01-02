@@ -5,10 +5,10 @@
   <p><strong>Tus cuentas de Codex, Claude y Google Antigravity en un solo panel.</strong><br>Identifica la sesión activa, consulta la cuota restante y cambia entre tus cuentas desde la ventana o la bandeja del sistema.</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Descargar · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">Notas de la versión</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">Código fuente</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">Notas de la versión</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">Código fuente</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/es/codex.webp"><img src="docs/screenshots/es/codex.webp" width="840" alt="Codex · Español"></a>
 </div>
 
@@ -46,15 +46,15 @@ La interfaz y las funciones dependen de los clientes instalados.
 Descarga el paquete Debian amd64 para Linux Mint, Ubuntu o una distribución compatible. Instálalo con el gestor de paquetes y abre AI Switcher. Elige tu idioma en los ajustes generales.
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## Compilación y contribuciones
 
-El código fuente se distribuye bajo la licencia MIT. La versión 0.5.0 se basa en Codex Switcher 0.2.29. La guía incluye la configuración, las exportaciones cifradas, el panel web local y la compilación.
+El código fuente se distribuye bajo la licencia MIT. La versión 0.5.13 se basa en Codex Switcher 0.2.29. La guía incluye la configuración, las exportaciones cifradas, el panel web local y la compilación.
 
-[Guía en inglés](docs/guide.md) · [Código fuente · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[Guía en inglés](docs/guide.md) · [Código fuente · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [Informar de un problema](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [Compartir](branding/README.md)

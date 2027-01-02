@@ -5,10 +5,10 @@
   <p><strong>在同一个面板管理你的 Codex、Claude 和 Google Antigravity 账号。</strong><br>查看当前登录账号和剩余额度，也可以从应用窗口或系统托盘切换自己的账号。</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>下载 · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">发行说明</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">源代码</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">发行说明</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">源代码</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/zh-CN/codex.webp"><img src="docs/screenshots/zh-CN/codex.webp" width="840" alt="Codex · 简体中文"></a>
 </div>
 
@@ -46,15 +46,15 @@
 下载适用于 Linux Mint、Ubuntu 或兼容发行版的 amd64 Debian 软件包。使用系统包管理器安装，然后打开 AI Switcher。在常规设置中选择语言。
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## 构建与贡献
 
-源代码采用 MIT 许可证。0.5.0 版本基于 Codex Switcher 0.2.29。指南介绍了配置、加密导出、本地网页面板和源码构建。
+源代码采用 MIT 许可证。0.5.13 版本基于 Codex Switcher 0.2.29。指南介绍了配置、加密导出、本地网页面板和源码构建。
 
-[英文用户指南](docs/guide.md) · [源代码 · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[英文用户指南](docs/guide.md) · [源代码 · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [报告问题](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [分享](branding/README.md)

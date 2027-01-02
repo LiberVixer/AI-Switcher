@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "发布版本已更改。请重新检查更新。",
   "Package installation failed. Check the system package manager.": "安装失败。请检查系统包管理器。",
   "Close Antigravity after saving your work, then try again.": "请保存工作并关闭 Antigravity，然后重试。",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity 响应超时。请检查密钥环并重试。"
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity 响应超时。请检查密钥环并重试。",
+  "Outdated quota reading": "配额数据已过期",
+  "Reset time unknown": "重置时间未知",
+  "Urgent weekly reset": "每周限额即将重置",
+  "Weekly reset within 24 hours": "每周限额将在 24 小时内重置",
+  "Waiting for Codex to finish before switching to an urgent account.": "正在等待 Codex 完成请求，以便切换到限额即将重置的账号。",
+  "Switching to an account with an urgent weekly reset…": "正在切换到每周限额即将重置的账号…",
+  "Automatically switch Codex accounts": "自动切换 Codex 账号",
+  "Limit reset": "限额重置",
+  "Remaining quota": "剩余额度",
+  "Subscription expiry": "订阅到期",
+  "Auto-switch priority": "自动切换优先级",
+  "Sort ascending": "升序排列",
+  "Sort descending": "降序排列"
 }

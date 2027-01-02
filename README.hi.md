@@ -5,10 +5,10 @@
   <p><strong>अपने Codex, Claude और Google Antigravity खाते एक ही डैशबोर्ड में देखें।</strong><br>सक्रिय खाता और बचा हुआ कोटा देखें। विंडो या सिस्टम ट्रे से अपने खातों के बीच स्विच करें।</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>डाउनलोड · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">रिलीज़ नोट्स</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">सोर्स कोड</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">रिलीज़ नोट्स</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">सोर्स कोड</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/hi/codex.webp"><img src="docs/screenshots/hi/codex.webp" width="840" alt="Codex · हिन्दी"></a>
 </div>
 
@@ -46,15 +46,15 @@
 Linux Mint, Ubuntu या किसी संगत वितरण के लिए amd64 Debian पैकेज डाउनलोड करें। पैकेज मैनेजर से इंस्टॉल करके AI Switcher खोलें। सामान्य सेटिंग में अपनी भाषा चुनें।
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## बिल्ड और योगदान
 
-सोर्स कोड MIT लाइसेंस पर उपलब्ध है। संस्करण 0.5.0, Codex Switcher 0.2.29 पर आधारित है। गाइड में सेटअप, एन्क्रिप्ट किए गए एक्सपोर्ट, लोकल वेब डैशबोर्ड और सोर्स से बिल्ड करने के निर्देश हैं।
+सोर्स कोड MIT लाइसेंस पर उपलब्ध है। संस्करण 0.5.13, Codex Switcher 0.2.29 पर आधारित है। गाइड में सेटअप, एन्क्रिप्ट किए गए एक्सपोर्ट, लोकल वेब डैशबोर्ड और सोर्स से बिल्ड करने के निर्देश हैं।
 
-[अंग्रेज़ी गाइड](docs/guide.md) · [सोर्स कोड · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[अंग्रेज़ी गाइड](docs/guide.md) · [सोर्स कोड · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [समस्या की रिपोर्ट करें](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [शेयर करें](branding/README.md)

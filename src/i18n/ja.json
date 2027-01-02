@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "リリースが変わりました。更新を再確認してください。",
   "Package installation failed. Check the system package manager.": "インストールに失敗しました。パッケージマネージャーを確認してください。",
   "Close Antigravity after saving your work, then try again.": "作業を保存し、Antigravity を閉じて再試行してください。",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity がタイムアウトしました。キーリングを確認して再試行してください。"
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity がタイムアウトしました。キーリングを確認して再試行してください。",
+  "Outdated quota reading": "利用枠のデータが古くなっています",
+  "Reset time unknown": "リセット時刻は不明です",
+  "Urgent weekly reset": "週次上限のリセット間近",
+  "Weekly reset within 24 hours": "週次上限は24時間以内にリセットされます",
+  "Waiting for Codex to finish before switching to an urgent account.": "上限のリセットが近いアカウントに切り替える前に、Codex の処理が終わるのを待っています。",
+  "Switching to an account with an urgent weekly reset…": "週次上限のリセットが近いアカウントに切り替えています…",
+  "Automatically switch Codex accounts": "Codex アカウントを自動で切り替える",
+  "Limit reset": "上限のリセット",
+  "Remaining quota": "利用枠の残り",
+  "Subscription expiry": "サブスクリプション期限",
+  "Auto-switch priority": "自動切り替えの優先順位",
+  "Sort ascending": "昇順で並べ替え",
+  "Sort descending": "降順で並べ替え"
 }

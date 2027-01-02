@@ -52,30 +52,7 @@ pub(super) async fn open_rollouts() -> Result<HashSet<PathBuf>, String> {
     #[cfg(target_os = "linux")]
     return tokio::task::spawn_blocking(|| {
         let pids = super::process::recovery_process_targets()?;
-        let mut rollouts = HashSet::new();
-        for pid in pids {
-            let proc = PathBuf::from(format!("/proc/{pid}"));
-            if std::fs::read_link(proc.join("exe")).ok().as_deref()
-                != Some(Path::new("/usr/lib/chatgpt/resources/codex"))
-            {
-                continue;
-            }
-            let descriptors = match std::fs::read_dir(proc.join("fd")) {
-                Ok(descriptors) => descriptors,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    return Err(format!("Could not inspect Linux Codex chat files: {error}"))
-                }
-            };
-            for entry in descriptors.flatten() {
-                if let Ok(path) = std::fs::read_link(entry.path()) {
-                    if path.extension().is_some_and(|ext| ext == "jsonl") {
-                        rollouts.insert(path);
-                    }
-                }
-            }
-        }
-        Ok(rollouts)
+        linux_open_rollouts(&pids, false).map_err(|error| format!("Could not inspect Linux Codex chat files: {error}"))
     })
     .await
     .map_err(|error| error.to_string())?;
@@ -83,6 +60,82 @@ pub(super) async fn open_rollouts() -> Result<HashSet<PathBuf>, String> {
     // Platforms without a file-owner lookup retain quota-error recovery.
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     Ok(HashSet::new())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn linux_open_rollouts(pids: &[u32], strict: bool) -> std::io::Result<HashSet<PathBuf>> {
+    use std::{fs, io::ErrorKind};
+    let mut rollouts = HashSet::new();
+    for pid in pids {
+        let proc = PathBuf::from(format!("/proc/{pid}"));
+        let exe = match fs::read_link(proc.join("exe")) {
+            Ok(exe) => exe,
+            Err(error) if !strict || error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if exe != Path::new("/usr/lib/chatgpt/resources/codex") {
+            continue;
+        }
+        let descriptors = match fs::read_dir(proc.join("fd")) {
+            Ok(descriptors) => descriptors,
+            Err(error) if error.kind() == ErrorKind::NotFound && !strict => continue,
+            Err(error) => return Err(error),
+        };
+        for descriptor in descriptors {
+            match descriptor.and_then(|entry| fs::read_link(entry.path())) {
+                Ok(path) if path.extension().is_some_and(|ext| ext == "jsonl") => {
+                    if !strict || path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("rollout-")) {
+                        rollouts.insert(path);
+                    }
+                }
+                Ok(path) if strict && path.to_string_lossy().ends_with(".jsonl (deleted)") => {
+                    return Err(std::io::Error::new(ErrorKind::NotFound, "An open Codex chat was removed"));
+                }
+                Ok(_) => {}
+                Err(error) if !strict || error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(rollouts)
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(super) fn has_finished_turn(path: &Path) -> bool {
+    fn finished_tail(path: &Path) -> Option<bool> {
+        const TAIL_BYTES: u64 = 512 * 1024;
+        let mut file = std::fs::File::open(path).ok()?;
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() {
+            return None;
+        }
+        let start = metadata.len().saturating_sub(TAIL_BYTES);
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut tail = Vec::new();
+        (&mut file).take(metadata.len() - start).read_to_end(&mut tail).ok()?;
+        if !tail.ends_with(b"\n") || file.metadata().ok()?.len() != metadata.len() {
+            return None;
+        }
+        let complete = if start == 0 { tail.as_slice() } else {
+            &tail[tail.iter().position(|byte| *byte == b'\n')? + 1..]
+        };
+        for line in complete.rsplit(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+            let value: Value = serde_json::from_slice(line).ok()?;
+            let payload = &value["payload"];
+            if value["type"] == "event_msg" {
+                match payload["type"].as_str() {
+                    Some("task_complete" | "turn_completed" | "turn_aborted" | "turn_failed") => return Some(true),
+                    Some("task_started" | "turn_started" | "user_message") => return Some(false),
+                    _ => {}
+                }
+            }
+            if value["type"] == "response_item" && payload["type"] == "message" && payload["role"] == "user" {
+                return Some(false);
+            }
+        }
+        None
+    }
+    finished_tail(path).unwrap_or(false)
 }
 
 #[cfg(windows)]
@@ -278,6 +331,32 @@ mod tests {
                 .collect::<String>(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn early_switch_needs_a_complete_terminal_event_after_the_last_request() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("rollout-test.jsonl");
+        let pending = event("task_started");
+        let done = event("task_complete");
+        write(&path, &[pending.clone(), done.clone()]);
+        assert!(has_finished_turn(&path));
+        for last in [
+            event("turn_started"),
+            event("user_message"),
+            json!({"type":"response_item","payload":{"type":"message","role":"user"}}),
+        ] {
+            write(&path, &[done.clone(), last]);
+            assert!(!has_finished_turn(&path));
+        }
+        write(&path, &[pending.clone(), event("error")]);
+        assert!(!has_finished_turn(&path));
+        write(&path, &[pending, json!({"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer"}})]);
+        assert!(!has_finished_turn(&path));
+        std::fs::write(&path, format!("{done}\n{{")).unwrap();
+        assert!(!has_finished_turn(&path));
+        std::fs::write(&path, "").unwrap();
+        assert!(!has_finished_turn(&path));
     }
     #[test]
     fn captures_running_but_not_terminal_or_waiting_turns() {

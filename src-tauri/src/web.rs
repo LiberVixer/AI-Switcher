@@ -336,6 +336,7 @@ async fn invoke_web_command(
                     args.reopen_desktop,
                     args.force_close,
                     args.require_all_desktops,
+                    None,
                 )
                 .await?,
             )

@@ -5,10 +5,10 @@
   <p><strong>Облікові записи Codex, Claude й Google Antigravity в одному вікні.</strong><br>Перевіряйте активний обліковий запис і залишки лімітів та перемикайте власні акаунти з вікна або системного лотка.</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Завантажити · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">Що нового</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">Вихідний код</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">Що нового</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">Вихідний код</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/uk/codex.webp"><img src="docs/screenshots/uk/codex.webp" width="840" alt="Codex · Українська"></a>
 </div>
 
@@ -46,15 +46,15 @@
 Завантажте пакунок amd64 для Linux Mint, Ubuntu або сумісного дистрибутива. Встановіть його через менеджер пакунків і відкрийте AI Switcher. Мову можна вибрати в розділі «Налаштування → Загальні налаштування».
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## Збирання й участь у проєкті
 
-Вихідний код доступний за ліцензією MIT. Версія 0.5.0 базується на Codex Switcher 0.2.29. У посібнику описано налаштування, зашифрований експорт, локальну вебпанель і збирання з вихідного коду.
+Вихідний код доступний за ліцензією MIT. Версія 0.5.13 базується на Codex Switcher 0.2.29. У посібнику описано налаштування, зашифрований експорт, локальну вебпанель і збирання з вихідного коду.
 
-[Посібник англійською](docs/guide.md) · [Вихідний код · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[Посібник англійською](docs/guide.md) · [Вихідний код · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [Повідомити про помилку](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [Поділитися](branding/README.md)

@@ -1,7 +1,7 @@
 import type { UsageInfo } from "../types";
+import { quotaSegments } from "./quotaSegments.ts";
 
 const WEEK_MINUTES = 7 * 24 * 60;
-const WEEK_SECONDS = WEEK_MINUTES * 60;
 
 export interface WeeklyReading {
   unverified?: boolean;
@@ -43,8 +43,5 @@ export function summarizeWeeklyQuota(readings: Iterable<WeeklyReading | undefine
   }
   if (!accounts) return null;
 
-  const used = totalUsed / accounts;
-  const timeRemaining = nextReset === null ? 1 : Math.min(1, (nextReset - now) / WEEK_SECONDS);
-  const awaitingReset = used * timeRemaining;
-  return { accounts, stale, remaining: 100 - used, elapsed: used - awaitingReset, awaitingReset, nextReset };
+  return { accounts, stale, nextReset, ...quotaSegments(totalUsed / accounts, nextReset, WEEK_MINUTES, now) };
 }

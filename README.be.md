@@ -5,10 +5,10 @@
   <p><strong>Акаўнты Codex, Claude і Google Antigravity ў адным акне.</strong><br>Глядзіце, які акаўнт актыўны, правярайце рэшткі лімітаў і пераключайце свае акаўнты з акна або сістэмнага трэя.</p>
   <p>
     <a href="https://github.com/LiberVixer/AI-Switcher/releases/latest"><strong>Спампаваць · Linux x86-64</strong></a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.0">Што новага</a>
-    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.0">Зыходны код</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/releases/tag/v0.5.13">Што новага</a>
+    · <a href="https://github.com/LiberVixer/AI-Switcher/tree/v0.5.13">Зыходны код</a>
   </p>
-  <p><code>v0.5.0</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
+  <p><code>v0.5.13</code> · <code>CS 0.2.29</code> · <code>MIT</code></p>
   <a href="docs/screenshots/be/codex.webp"><img src="docs/screenshots/be/codex.webp" width="840" alt="Codex · Беларуская"></a>
 </div>
 
@@ -46,15 +46,15 @@
 Спампуйце пакет amd64 для Linux Mint, Ubuntu або сумяшчальнага дыстрыбутыва. Усталюйце яго праз менеджар пакетаў і адкрыйце AI Switcher. Мову можна выбраць у агульных наладах.
 
 ```sh
-sudo apt install ./ai-switcher_0.5.0_amd64.deb
+sudo apt install ./ai-switcher_0.5.13_amd64.deb
 ```
 
-[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/ai-switcher_0.5.0_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.0/SHA256SUMS.txt)
+[.deb](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/ai-switcher_0.5.13_amd64.deb) · [SHA-256](https://github.com/LiberVixer/AI-Switcher/releases/download/v0.5.13/SHA256SUMS.txt)
 
 ## Зборка і ўдзел у праекце
 
-Зыходны код даступны паводле ліцэнзіі MIT. Версія 0.5.0 заснаваная на Codex Switcher 0.2.29. У даведніку апісаныя наладжванне, зашыфраваны экспарт, лакальная вэб-панэль і зборка з зыходнага кода.
+Зыходны код даступны паводле ліцэнзіі MIT. Версія 0.5.13 заснаваная на Codex Switcher 0.2.29. У даведніку апісаныя наладжванне, зашыфраваны экспарт, лакальная вэб-панэль і зборка з зыходнага кода.
 
-[Даведнік па-англійску](docs/guide.md) · [Зыходны код · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.0.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+[Даведнік па-англійску](docs/guide.md) · [Зыходны код · TAR.GZ](https://github.com/LiberVixer/AI-Switcher/archive/refs/tags/v0.5.13.tar.gz) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 [Паведаміць пра памылку](https://github.com/LiberVixer/AI-Switcher/issues/new/choose) · [Security](SECURITY.md) · [Падзяліцца](branding/README.md)

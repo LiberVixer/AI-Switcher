@@ -182,7 +182,7 @@ impl Placement {
     }
 }
 
-fn record(window: &gtk::ApplicationWindow) {
+pub(crate) fn record(window: &gtk::ApplicationWindow) {
     let previous = Placement::load();
     let Some(placement) = Placement::capture(window, previous.as_ref()) else {
         return;

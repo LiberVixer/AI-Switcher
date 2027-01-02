@@ -9,6 +9,7 @@ import { needsRelogin } from "../lib/usageError";
 import { MaskIcon } from "./MaskIcon";
 import { UsageBar } from "./UsageBar";
 import { Modal } from "./Modal";
+import { WeeklyResetBadge } from "./WeeklyResetBadge";
 
 const RESET_CREDITS_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const USAGE_STATS_OPEN_STORAGE_KEY_PREFIX = "usage-stats-open:";
@@ -395,6 +396,7 @@ export function AccountCard({
           </div>
 
           <div className={`flex shrink-0 items-center justify-end ${compact ? "gap-0.5" : "gap-2"}`}>
+            {account.auth_mode === "chat_g_p_t" && <WeeklyResetBadge usage={account.usage} />}
             {/* Refresh */}
             {onRefresh && <button
               onClick={handleRefresh}

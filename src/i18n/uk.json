@@ -815,5 +815,18 @@
   "The release changed. Check for updates again.": "Випуск змінився. Перевірте оновлення ще раз.",
   "Package installation failed. Check the system package manager.": "Не вдалося встановити пакунок. Перевірте менеджер пакунків.",
   "Close Antigravity after saving your work, then try again.": "Збережіть роботу, закрийте Antigravity та повторіть спробу.",
-  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не відповіла вчасно. Перевірте в’язку ключів і повторіть спробу."
+  "Antigravity took too long to respond. Check the keyring and try again.": "Antigravity не відповіла вчасно. Перевірте в’язку ключів і повторіть спробу.",
+  "Outdated quota reading": "Дані застаріли",
+  "Reset time unknown": "Час скидання невідомий",
+  "Urgent weekly reset": "Незабаром скидання тижневого ліміту",
+  "Weekly reset within 24 hours": "Тижневий ліміт скинеться протягом 24 годин",
+  "Waiting for Codex to finish before switching to an urgent account.": "Очікуємо завершення запиту Codex перед перемиканням на обліковий запис зі швидким скиданням.",
+  "Switching to an account with an urgent weekly reset…": "Перемикаємося на обліковий запис із найближчим тижневим скиданням…",
+  "Automatically switch Codex accounts": "Автоматично перемикати облікові записи Codex",
+  "Limit reset": "Скидання ліміту",
+  "Remaining quota": "Залишок ліміту",
+  "Subscription expiry": "Термін дії",
+  "Auto-switch priority": "Пріоритет автоперемикання",
+  "Sort ascending": "За зростанням",
+  "Sort descending": "За спаданням"
 }

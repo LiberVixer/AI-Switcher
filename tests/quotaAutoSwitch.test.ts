@@ -8,17 +8,42 @@ import {
 } from "../src/lib/quotaAutoSwitch.ts";
 import type { RecoveryProgress, RecoveryState } from "../src/lib/sessionRecovery.ts";
 import type { AccountInfo, CodexProcessInfo, UsageInfo } from "../src/types/index.ts";
+import { sortByCodexPriority, weeklyResetPriority } from "../src/lib/codexQuotaPriority.ts";
 
 const account = (id: string, api = false) => ({ id, auth_mode: api ? "api_key" : "chat_g_p_t" } as AccountInfo);
 const usage = (primary: number | null, secondary: number | null = 0, extra = {}) => ({
   primary_used_percent: primary, secondary_used_percent: secondary, error: null, ...extra,
 } as UsageInfo);
+const NOW = 1_800_000_000;
+const HOUR = 3600;
+const timed = (used: number, hours: number, primary = 0) => usage(primary, used, {
+  secondary_window_minutes: 10_080, secondary_resets_at: NOW + hours * HOUR,
+});
+
+test("weekly badges change at 24 hours, 4h 30m and the reset", () => {
+  assert.equal(weeklyResetPriority(timed(85, 24 + 1 / HOUR), NOW)?.tier, "normal");
+  assert.equal(weeklyResetPriority(timed(85, 24), NOW)?.tier, "soon");
+  assert.equal(weeklyResetPriority(timed(85, 4.5 + 1 / HOUR), NOW)?.tier, "soon");
+  assert.equal(weeklyResetPriority(timed(85, 4.5), NOW)?.tier, "urgent");
+  assert.equal(weeklyResetPriority(timed(85, 0), NOW), undefined);
+  assert.equal(weeklyResetPriority(timed(100, 1), NOW), undefined);
+  assert.equal(weeklyResetPriority(timed(85, 1, 100), NOW)?.tier, "urgent");
+});
 
 test("only confirmed exhausted quota triggers; unknown values and credits remain safe", () => {
   assert.equal(readAutoSwitchEnabled(), false);
   for (const value of [usage(100), usage(0, 100), usage(101)]) assert.equal(quotaState(value), "exhausted");
   for (const value of [usage(99.9), usage(0), usage(100, 100, { has_credits: true }), usage(100, 100, { unlimited_credits: true })]) assert.equal(quotaState(value), "available");
   for (const value of [usage(null, null), usage(NaN), usage(-1), usage(0, null, { secondary_window_minutes: 100 }), usage(100, 0, { error: "offline" })]) assert.equal(quotaState(value), "unknown");
+});
+
+test("quota that has reset cannot by itself trigger a switch", async () => {
+  const past = { primary_resets_at: NOW - 1 };
+  assert.equal(quotaState(usage(100, 0, past), NOW), "unknown");
+  assert.equal(quotaState(usage(100, 100, past), NOW), "exhausted");
+  const f = fixture({ quotas: { source: usage(100, 0, past) } });
+  assert.equal((await f.run()).switched, false);
+  assert.deepEqual(f.switched, []);
 });
 
 function fixture(options: {
@@ -33,11 +58,14 @@ function fixture(options: {
   cancelDuring?: string;
   signedOut?: boolean;
   fail?: boolean;
+  idle?: boolean;
+  verify?: Record<string, UsageInfo>;
 } = {}) {
   const calls: string[] = [];
   const switched: string[] = [];
   let activeReads = 0;
   let sourceReads = 0;
+  const readsByAccount = new Map<string, number>();
   let cancelled = !!options.cancel;
   const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push(`${command}:${args?.accountId ?? ""}`);
@@ -50,8 +78,13 @@ function fixture(options: {
     else if (command === "list_accounts") value = [account("before"), account("source"), account("api", true), account("bad"), account("next")];
     else if (command === "get_usage") {
       const id = args!.accountId as string;
+      const previousReads = readsByAccount.get(id) ?? 0;
+      readsByAccount.set(id, previousReads + 1);
       if (id === "bad") throw new Error("Expired credentials");
-      value = options.quotas?.[id] ?? (id === "source" ? usage(options.reset && sourceReads++ > 0 ? 0 : 100) : usage(0));
+      value = (previousReads > 0 ? options.verify?.[id] : undefined)
+        ?? options.quotas?.[id] ?? (id === "source" ? usage(options.reset && sourceReads++ > 0 ? 0 : 100) : usage(0));
+    } else if (command === "can_switch_codex_early") {
+      value = options.idle ?? false;
     } else if (command === "get_codex_reopen_info") {
       const active = options.activeCount ?? (options.running ? 1 : 0);
       value = {
@@ -62,25 +95,95 @@ function fixture(options: {
     } else throw new Error(command);
     return value as T;
   };
-  const run = () => checkQuotaAutoSwitch({ invoke, cancelled: () => cancelled, switchAccount: async (target, source, reopen) => {
+  const run = () => checkQuotaAutoSwitch({ invoke, now: () => NOW, cancelled: () => cancelled, switchAccount: async (target, source, reopen, early) => {
     if (options.fail) throw new Error("Close failed");
-    switched.push(`${source}->${target.id}:${reopen}`);
+    switched.push(`${source}->${target.id}:${reopen}${early ? ":early" : ""}`);
   } });
   return { run, calls, switched };
 }
 
-test("checks fresh quota, skips API keys and failed requests, selects next saved account", async () => {
+test("checks fresh quota, skips API keys and failures, and breaks exact ties in saved order", async () => {
   const f = fixture({ running: true });
   assert.equal((await f.run()).switched, true);
   assert.deepEqual(f.switched, ["source->next:true"]);
   assert.equal(f.calls.filter(c => c === "get_usage:source").length, 2);
+  assert.equal(f.calls.filter(c => c === "get_usage:next").length, 2);
   assert.ok(!f.calls.includes("get_usage:api"));
 });
 
-test("wraps saved order and switches without reopening when Codex is closed", async () => {
+test("the priority view starts with the same eligible account as auto-switch and can reverse direction", async () => {
+  const quotas = { before: timed(85, 1), next: timed(10, 48) };
+  const accounts = [
+    { ...account("before"), usage: quotas.before },
+    { ...account("source"), usage: usage(100) },
+    { ...account("api", true), usage: timed(0, 0.5) },
+    { ...account("bad"), usage: timed(10, 0.5, 100) },
+    { ...account("next"), usage: quotas.next },
+  ];
+  assert.deepEqual(sortByCodexPriority(accounts, "source", NOW, false).map(({ id }) => id), ["before", "next", "api", "bad"]);
+  assert.deepEqual(sortByCodexPriority(accounts, "source", NOW, true).map(({ id }) => id), ["next", "before", "api", "bad"]);
+  const f = fixture({ quotas });
+  assert.equal((await f.run()).switched, true);
+  assert.deepEqual(f.switched, ["source->before:false"]);
+});
+
+test("skips exhausted accounts and switches without reopening when Codex is closed", async () => {
   const f = fixture({ quotas: { next: usage(0, 100) } });
   assert.equal((await f.run()).switched, true);
   assert.deepEqual(f.switched, ["source->before:false"]);
+});
+
+test("earliest urgent and soon resets outrank larger weekly reserves", async () => {
+  for (const [before, next] of [[timed(85, 1), timed(10, 4)], [timed(85, 14), timed(10, 72)], [timed(85, 14), timed(10, 23)]]) {
+    const f = fixture({ quotas: { before, next } });
+    assert.equal((await f.run()).switched, true);
+    assert.deepEqual(f.switched, ["source->before:false"]);
+  }
+});
+
+test("uses more weekly quota for normal accounts and breaks equal urgent reset times by quota", async () => {
+  for (const [before, next] of [[timed(10, 144), timed(85, 48)], [timed(10, 2), timed(85, 2)], [usage(0, 10), timed(85, 48)]]) {
+    const f = fixture({ quotas: { before, next } });
+    assert.equal((await f.run()).switched, true);
+    assert.deepEqual(f.switched, ["source->before:false"]);
+  }
+});
+
+test("rejects stale, incomplete and drained urgency candidates and re-ranks after verification", async () => {
+  for (const before of [timed(10, -1), timed(10, 1, 100), usage(null, 5), usage(0, null)]) {
+    const f = fixture({ quotas: { before, next: timed(90, 75) } });
+    assert.equal((await f.run()).switched, true);
+    assert.deepEqual(f.switched, ["source->next:false"]);
+  }
+  for (const before of [timed(100, 1), timed(10, 72), timed(10, 3)]) {
+    const f = fixture({ quotas: { before: timed(70, 1), next: timed(70, 2) }, verify: { before } });
+    assert.equal((await f.run()).switched, true);
+    assert.deepEqual(f.switched, ["source->next:false"]);
+  }
+});
+
+test("switches early only to a usable urgent account with an earlier reset and confirmed idle Codex", async () => {
+  for (const quotas of [
+    { source: timed(10, 48), before: timed(85, 1) },
+    { source: timed(10, 3), before: timed(85, 1) },
+  ]) {
+    const idle = fixture({ quotas, idle: true, running: true });
+    assert.equal((await idle.run()).switched, true);
+    assert.deepEqual(idle.switched, ["source->before:true:early"]);
+    const busy = fixture({ quotas, running: true });
+    assert.match((await busy.run()).message, /Waiting for Codex to finish/);
+    assert.deepEqual(busy.switched, []);
+  }
+  for (const quotas of [
+    { source: timed(10, 48), before: timed(40, 5) },
+    { source: timed(10, 2), before: timed(5, 2) },
+    { source: timed(10, 2), before: timed(5, 3) },
+    { source: timed(10, 48), before: timed(5, 1, 100) },
+  ]) {
+    const idle = fixture({ quotas, idle: true });
+    assert.equal((await idle.run()).switched, false);
+    assert.deepEqual(idle.switched, []);
+  }
 });
 
 test("no capacity, unknown quota, source changes, resets, disabling and unsupported desktops never switch", async () => {
@@ -209,6 +312,46 @@ test("a tray switch before the desktop is back is kept and stops conversation re
   const { events, message } = await failingRun({ trayChoice: true });
   assert.match(message, /active account changed; interrupted conversations were not resumed/);
   assert.equal(events.filter((event) => event === "switch").length, 1);
+});
+
+test("early desktop switch only prepares quota-stopped chats and still runs recovery", async () => {
+  const events: string[] = [];
+  let active = "source";
+  await runAutomaticDesktopSwitch({
+    accountId: "next",
+    sourceId: "source",
+    forceClose: true,
+    early: true,
+    autoResumeSessions: true,
+    isAutoSwitchEnabled: () => true,
+    invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
+      events.push(command);
+      if (command === "get_live_active_account_info") return account(active) as T;
+      if (command === "prepare_codex_session_recovery") {
+        assert.deepEqual(args, { onlyQuotaStopped: true });
+        return 1 as T;
+      }
+      if (command === "reopen_closed_codex_desktop") {
+        assert.equal(args?.expectedAccountId, "next");
+        assert.equal(args?.recoverGoals, true);
+        return undefined as T;
+      }
+      if (command === "resume_codex_session_recovery") {
+        return { resumed: ["session"], skipped: [], failed: [], timed_out: false } as T;
+      }
+      throw new Error(command);
+    },
+    closeProcesses: async (reopen, force, requireAllDesktops, requireIdle) => {
+      assert.deepEqual([reopen, force, requireAllDesktops, requireIdle], [true, false, true, true]);
+      return { processInfo: { count: 0, background_count: 0, can_switch: true, pids: [] }, reopenToken: "reopen" };
+    },
+    switchAccount: async id => { active = id; },
+    onRecoveryStateChange: () => {},
+    showToast: () => {},
+    formatError: String,
+    createProgressChannel: async onMessage => onMessage,
+  });
+  assert.ok(events.includes("resume_codex_session_recovery"));
 });
 
 test("automatic desktop switch preserves conversation recovery when enabled and cancels on close rejection", async (t) => {

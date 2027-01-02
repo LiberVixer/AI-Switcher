@@ -12,10 +12,16 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 #[path = "goal_helper_tree.rs"]
 mod goal_helper_tree;
+#[path = "recovery_queue.rs"]
+mod recovery_queue;
 
 const ACTIVE_WINDOW_SECS: u64 = 24 * 60 * 60;
 const MAX_SESSIONS: usize = 32;
 const RECOVERY_BUDGET: std::time::Duration = std::time::Duration::from_secs(120);
+#[cfg(target_os = "linux")]
+const NAVIGATION_RETRY_SECS: &[u64] = &[2, 7, 18, 35];
+#[cfg(not(target_os = "linux"))]
+const NAVIGATION_RETRY_SECS: &[u64] = &[];
 const CONTINUE_PROMPT: &str = "Continue the previous task.";
 
 #[derive(Debug, Clone)]
@@ -43,7 +49,7 @@ impl StoppedSession {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct RecoveryReceipt {
     offset: u64,
     prompt: String,
@@ -101,6 +107,7 @@ struct PendingRecovery {
     skipped: Vec<String>,
     sessions: Vec<StoppedSession>,
     goals: HashMap<String, GoalRecovery>,
+    return_to: Option<(uuid::Uuid, String)>,
 }
 
 static PENDING_RECOVERY: LazyLock<Mutex<PendingRecovery>> =
@@ -131,7 +138,13 @@ pub struct RecoveryProgress {
 }
 
 #[tauri::command]
-pub async fn prepare_codex_session_recovery() -> Result<usize, String> {
+pub async fn prepare_codex_session_recovery(only_quota_stopped: Option<bool>) -> Result<usize, String> {
+    if only_quota_stopped == Some(true) {
+        let sessions = tokio::task::spawn_blocking(|| scan_recoverable_sessions(|_| None))
+            .await
+            .map_err(|error| error.to_string())?;
+        return store_pending_sessions(sessions);
+    }
     #[cfg(not(windows))]
     let sessions = {
         let open = super::running_recovery::open_rollouts().await?;
@@ -186,24 +199,49 @@ async fn resume_pending_sessions(
         sessions,
         goals,
         skipped,
+        return_to,
     } = std::mem::take(&mut *PENDING_RECOVERY.lock().map_err(|error| error.to_string())?);
     if !skipped.is_empty() {
         return Ok(SessionRecoveryReport {
-            skipped,
+            failed: skipped.into_iter().map(|session_id| RecoveryNotice {
+                session_id,
+                reason: "The active Codex account changed before recovery. Open this conversation to check it.".into(),
+            }).collect(),
             ..Default::default()
         });
     }
     let home = crate::auth::get_codex_home().map_err(|error| error.to_string())?;
-    Ok(recover_sessions(
+    let last_opened = Mutex::new(None);
+    let mut report = recover_sessions(
         sessions,
         goals,
         &home,
         &codex_binary(),
-        open_desktop_thread,
+        |id| {
+            let last_opened = &last_opened;
+            async move {
+                open_desktop_thread(id.clone()).await?;
+                if let Ok(mut last) = last_opened.lock() {
+                    *last = Some(id);
+                }
+                Ok(())
+            }
+        },
         on_progress,
         RECOVERY_BUDGET,
     )
-    .await)
+    .await;
+    if let Some((id, account)) = return_to {
+        let id = id.to_string();
+        let navigated_elsewhere = last_opened.into_inner().ok().flatten().is_some_and(|last| last != id);
+        let active = super::get_live_active_account_info().await.ok().flatten();
+        if navigated_elsewhere && active.is_some_and(|active| active.id == account) {
+            if let Err(reason) = open_desktop_thread(id.clone()).await {
+                report.failed.push(RecoveryNotice { session_id: id, reason });
+            }
+        }
+    }
+    Ok(report)
 }
 
 async fn recover_sessions<F, Fut>(
@@ -321,7 +359,19 @@ where
 pub async fn open_codex_recovery_conversation(session_id: String) -> Result<(), String> {
     let id =
         uuid::Uuid::parse_str(&session_id).map_err(|_| "Invalid conversation ID".to_string())?;
-    open_desktop_thread(id.to_string()).await
+    let id = id.to_string();
+    let _guard = RECOVERY_LOCK.lock().await;
+    let id = tokio::task::spawn_blocking(move || {
+        let home = crate::auth::get_codex_home().map_err(|error| error.to_string())?;
+        if let Some(session) = recovery_queue::indexed_session(&home, &id)? {
+            let length = fs::metadata(&session.path).map_err(|error| error.to_string())?.len();
+            recovery_queue::pending_delivery(&home, &session, length)?;
+            Ok::<_, String>(session.id)
+        } else {
+            Ok(id)
+        }
+    }).await.map_err(|error| error.to_string())??;
+    open_desktop_thread(id).await
 }
 
 fn codex_binary() -> PathBuf {
@@ -360,7 +410,10 @@ fn codex_binary() -> PathBuf {
 }
 
 // Run while Desktop is closed so it can acquire the rollout writer on launch.
-pub(super) async fn prepare_reopen_recovery(verified_account: bool) -> Result<(), String> {
+pub(super) async fn prepare_reopen_recovery(
+    verified_account: bool,
+    return_to: Option<(uuid::Uuid, String)>,
+) -> Result<(), String> {
     let _guard = RECOVERY_LOCK.lock().await;
     if !verified_account {
         // Discard all recovery work, keeping only the IDs for the one-shot report.
@@ -371,13 +424,14 @@ pub(super) async fn prepare_reopen_recovery(verified_account: bool) -> Result<()
             .map(|session| session.id)
             .collect();
         pending.goals.clear();
+        pending.return_to = None;
         return Ok(());
     }
-    let mut candidates = PENDING_RECOVERY
-        .lock()
-        .map_err(|e| e.to_string())?
-        .sessions
-        .clone();
+    let mut candidates = {
+        let mut pending = PENDING_RECOVERY.lock().map_err(|e| e.to_string())?;
+        pending.return_to = return_to;
+        pending.sessions.clone()
+    };
     // Recheck the last turn after close, off the async worker: a rollout can
     // change after preparation and may contain a whole conversation.
     let home = crate::auth::get_codex_home().map_err(|e| e.to_string())?;
@@ -394,6 +448,17 @@ pub(super) async fn prepare_reopen_recovery(verified_account: bool) -> Result<()
     reactivate_goals(&candidates, &home, &mut goals).await?;
     PENDING_RECOVERY.lock().map_err(|e| e.to_string())?.goals = goals;
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn recovery_start_url() -> Result<Option<String>, String> {
+    let pending = PENDING_RECOVERY.lock().map_err(|error| error.to_string())?;
+    // Preserve the same order used by recover_sessions. A Goal can start as
+    // soon as Desktop opens, so prefer a message recovery in a mixed batch.
+    let first = pending.sessions.iter().filter(|session| {
+        !matches!(pending.goals.get(&session.id), Some(GoalRecovery::Skip | GoalRecovery::Failed(_)))
+    }).min_by_key(|session| matches!(pending.goals.get(&session.id), Some(GoalRecovery::Open(_))));
+    Ok(first.map(|session| format!("codex://threads/{}", session.id)))
 }
 
 // Every candidate is Goal-attributed, even quota interruptions without a
@@ -705,14 +770,14 @@ async fn resume_goal_session<F, Fut>(
     open_thread: F,
 ) -> Result<RecoveryConfirmation, String>
 where
-    F: FnOnce(String) -> Fut,
+    F: FnMut(String) -> Fut,
     Fut: std::future::Future<Output = Result<(), String>>,
 {
     if read_goal_turn(&session.path, goal.offset)? == GoalTurnEvidence::Started {
         return Ok(RecoveryConfirmation::Started);
     }
-    open_thread(session.id.clone()).await?;
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    let mut navigation = RecoveryNavigation::new(&session.id, open_thread).await?;
+    let deadline = navigation.opened_at + std::time::Duration::from_secs(60);
     let mut first_unattributed_turn = None;
     loop {
         let now = tokio::time::Instant::now();
@@ -730,6 +795,7 @@ where
         if now >= deadline {
             return Ok(RecoveryConfirmation::Unconfirmed(goal.unconfirmed()));
         }
+        navigation.retry_if_due(&session.id, deadline).await;
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
 }
@@ -791,19 +857,23 @@ async fn resume_session<F, Fut>(
     wait_seconds: u64,
 ) -> Result<(), String>
 where
-    F: FnOnce(String) -> Fut,
+    F: FnMut(String) -> Fut,
     Fut: std::future::Future<Output = Result<(), String>>,
 {
     // A timed-out delivery may still be queued. Keep a receipt across Switcher
     // restarts so retrying opens that chat instead of submitting a duplicate.
-    let receipt = recovery_receipt_path(home, &session.id);
     fs::create_dir_all(home.join("switcher-recovery")).map_err(|error| error.to_string())?;
     let length = fs::metadata(&session.path)
         .map_err(|error| error.to_string())?
         .len();
-    let pending = load_pending_receipt(&receipt, &session.path, length)?;
+    let pending = {
+        let home = home.to_owned();
+        let session = session.clone();
+        tokio::task::spawn_blocking(move || recovery_queue::pending_delivery(&home, &session, length))
+            .await.map_err(|error| error.to_string())??
+    };
     let needs_queue = pending.is_none();
-    let mut delivery = pending.unwrap_or_else(|| RecoveryReceipt {
+    let (receipt, mut delivery) = pending.unwrap_or_else(|| (recovery_receipt_path(home, &session.id), RecoveryReceipt {
         offset: length,
         prompt: format!(
             "{CONTINUE_PROMPT}\n\n[Codex Switcher recovery: {}]",
@@ -811,7 +881,7 @@ where
         ),
         queued: false,
         queue_error: None,
-    });
+    }));
     if needs_queue {
         save_receipt(&receipt, &delivery)?;
         let mut command = tokio::process::Command::new(binary);
@@ -854,8 +924,8 @@ where
     }
 
     // Queue only persists a message. Loading the desktop chat starts its queue.
-    open_thread(session.id.clone()).await?;
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(wait_seconds);
+    let mut navigation = RecoveryNavigation::new(&session.id, open_thread).await?;
+    let deadline = navigation.opened_at + std::time::Duration::from_secs(wait_seconds);
     loop {
         if let Some(result) = read_resume_result(&session.path, &delivery)? {
             let _ = fs::remove_file(&receipt);
@@ -868,7 +938,41 @@ where
                 format!("Queue delivery is unknown. {}. Open this chat and inspect its queue. If the recovery message is absent, remove {} before retrying; automatic resubmission is suppressed to avoid duplicates", delivery.queue_error.as_deref().unwrap_or("The previous attempt did not retain its CLI failure details"), receipt.display())
             });
         }
+        navigation.retry_if_due(&session.id, deadline).await;
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
+struct RecoveryNavigation<F> {
+    open_thread: F,
+    opened_at: tokio::time::Instant,
+    retries: std::slice::Iter<'static, u64>,
+}
+
+impl<F, Fut> RecoveryNavigation<F>
+where
+    F: FnMut(String) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    async fn new(id: &str, mut open_thread: F) -> Result<Self, String> {
+        open_thread(id.to_owned()).await?;
+        Ok(Self {
+            open_thread,
+            opened_at: tokio::time::Instant::now(),
+            retries: NAVIGATION_RETRY_SECS.iter(),
+        })
+    }
+
+    async fn retry_if_due(&mut self, id: &str, deadline: tokio::time::Instant) {
+        let now = tokio::time::Instant::now();
+        if now < deadline && self.retries.as_slice().first()
+            .is_some_and(|&seconds| now.duration_since(self.opened_at).as_secs() >= seconds)
+        {
+            self.retries.next();
+            // Electron can accept a URL before the renderer is ready. Replay
+            // only navigation. Codex consumes the existing queue item once.
+            let _ = (self.open_thread)(id.to_owned()).await;
+        }
     }
 }
 
@@ -881,12 +985,7 @@ fn load_pending_receipt(
     rollout: &Path,
     length: u64,
 ) -> Result<Option<RecoveryReceipt>, String> {
-    let previous = match fs::read_to_string(receipt) {
-        Ok(value) => serde_json::from_str::<RecoveryReceipt>(&value)
-            .map_err(|_| format!("Unreadable recovery receipt at {}. Inspect the chat's queue before removing this receipt to retry", receipt.display()))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.to_string()),
-    };
+    let Some(previous) = read_receipt(receipt)? else { return Ok(None) };
     if previous.offset > length {
         return Err(
             "Session log changed; inspect the conversation before retrying recovery".into(),
@@ -897,10 +996,19 @@ fn load_pending_receipt(
         .then_some(previous))
 }
 
+fn read_receipt(path: &Path) -> Result<Option<RecoveryReceipt>, String> {
+    match fs::read(path) {
+        Ok(value) => serde_json::from_slice(&value).map(Some)
+            .map_err(|_| format!("Unreadable recovery receipt at {}. Inspect the chat's queue before removing this receipt to retry", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 fn save_receipt(path: &Path, receipt: &RecoveryReceipt) -> Result<(), String> {
-    fs::write(
+    crate::auth::write_atomic(
         path,
-        serde_json::to_vec(receipt).map_err(|error| error.to_string())?,
+        &serde_json::to_vec(receipt).map_err(|error| error.to_string())?,
     )
     .map_err(|error| error.to_string())
 }
@@ -1046,10 +1154,14 @@ fn scan_session_dir(
     let mut rollouts = Vec::new();
     collect_recent_rollouts(root, &now, &mut rollouts);
     rollouts.sort_by(|(left, _), (right, _)| right.cmp(left));
+    let mut checked = std::collections::HashSet::new();
     rollouts
         .into_iter()
         .filter_map(|(_, path)| {
             let id = session_id(&path)?;
+            if !checked.insert(id.clone()) {
+                return None;
+            }
             let running = capture_running(&path);
             if running.is_none() && !has_usage_limit_failure(&path) {
                 return None;
@@ -1515,15 +1627,15 @@ mod tests {
             super::store_pending_sessions(vec![session, other]).unwrap(),
             2
         );
-        super::prepare_reopen_recovery(false).await.unwrap();
+        super::prepare_reopen_recovery(false, None).await.unwrap();
         assert!(super::PENDING_RECOVERY.lock().unwrap().sessions.is_empty());
         let report = super::resume_pending_sessions(|_| {}).await.unwrap();
-        assert_eq!(report.skipped, ids);
+        assert_eq!(report.failed.iter().map(|notice| notice.session_id.clone()).collect::<Vec<_>>(), ids);
         assert!(report.resumed.is_empty());
         assert!(super::resume_pending_sessions(|_| {})
             .await
             .unwrap()
-            .skipped
+            .failed
             .is_empty());
     }
 
@@ -2079,7 +2191,7 @@ mod tests {
         )
         .unwrap();
         let binary = home.join("fake-codex");
-        std::fs::write(&binary, "#!/bin/sh\n[ \"$1\" = queue ] || exit 1\nprintf 'queued\\n' >> \"$CODEX_HOME/queue-calls\"\nprintf '%s' \"$5\" > \"$CODEX_HOME/queued-prompt\"\n").unwrap();
+        std::fs::write(&binary, "#!/bin/sh\n[ \"$1\" = queue ] || exit 1\nprintf 'queued\\n' >> \"$CODEX_HOME/queue-calls\"\nprintf '%s' \"$3\" > \"$CODEX_HOME/queued-thread\"\nprintf '%s' \"$5\" > \"$CODEX_HOME/queued-prompt\"\n").unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
         (
             fixture,
@@ -2160,8 +2272,8 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(super::prepare_codex_session_recovery().await.unwrap(), 1);
-        let closed = kill_codex_processes(Some(true), Some(false), Some(true))
+        assert_eq!(super::prepare_codex_session_recovery(None).await.unwrap(), 1);
+        let closed = kill_codex_processes(Some(true), Some(false), Some(true), None)
             .await
             .unwrap();
         assert!(
@@ -2238,6 +2350,80 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn renamed_rollout_opens_the_indexed_chat_and_reuses_the_original_queue_item() {
+        use std::io::Write;
+        let (_fixture, mut session, home, binary) = delivery_fixture();
+        let alias = uuid::Uuid::new_v4().to_string();
+        session.path = home.join("sessions").join(format!("rollout-test-{}_{alias}.jsonl", session.id));
+        std::fs::create_dir_all(session.path.parent().unwrap()).unwrap();
+        std::fs::write(&session.path, format!("{}\n{}\n",
+            json!({"type":"session_meta","payload":{"id":session.id,"session_id":session.id,"history_mode":"paginated"}}),
+            quota_failure()
+        )).unwrap();
+        let state = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
+        state.execute_batch("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)").unwrap();
+        state.execute("INSERT INTO threads VALUES (?1, ?2)",
+            rusqlite::params![session.id, session.path.to_str().unwrap()]).unwrap();
+        let resolved = super::recovery_queue::indexed_session(&home, &alias).unwrap().unwrap();
+        assert_eq!(resolved.id, session.id);
+        assert_eq!(resolved.path, session.path);
+
+        let queue_path = home.join("queue_1.sqlite");
+        let queue = rusqlite::Connection::open(&queue_path).unwrap();
+        queue.execute_batch(
+            "CREATE TABLE queued_items (id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT, queue_order INTEGER);
+             CREATE TABLE queued_thread_revisions (revision INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL UNIQUE);
+             CREATE TRIGGER queued_items_revision_after_update AFTER UPDATE ON queued_items BEGIN
+               INSERT INTO queued_thread_revisions(thread_id) VALUES(NEW.thread_id)
+               ON CONFLICT(thread_id) DO UPDATE SET revision =
+                 (SELECT COALESCE(MAX(revision),0) + 1 FROM queued_thread_revisions);
+             END;",
+        ).unwrap();
+        // A newly prepared recovery calls the CLI with the indexed ID.
+        let actual_id = session.id.clone();
+        let new_delivery = super::resume_session(&session, &home, &binary, |id| {
+            assert_eq!(id, actual_id);
+            async { Ok(()) }
+        }, 0).await.unwrap_err();
+        assert!(new_delivery.contains("turn was not confirmed"));
+        let receipt = super::recovery_receipt_path(&home, &session.id);
+        let saved = super::read_receipt(&receipt).unwrap().unwrap();
+        assert!(saved.queued);
+        assert_eq!(std::fs::read_to_string(home.join("queued-thread")).unwrap(), session.id);
+        let alias_receipt = super::recovery_receipt_path(&home, &alias);
+        // Simulate an existing continuation stranded under the old rollout ID.
+        std::fs::rename(&receipt, &alias_receipt).unwrap();
+        let payload = json!({"UserInput":{"content":[{"type":"text","text":saved.prompt}]}}).to_string();
+        queue.execute("INSERT INTO queued_items VALUES ('existing-item',?1,?2,0)", rusqlite::params![alias,payload]).unwrap();
+        queue.execute("INSERT INTO queued_items VALUES ('user-item',?1,'{}',1)", [&alias]).unwrap();
+        queue.execute("INSERT INTO queued_thread_revisions(thread_id) VALUES (?1)", [&alias]).unwrap();
+
+        // A failed first open leaves the same item ready for a second open.
+        let err = super::resume_session(&session, &home, &binary, |_| async {
+            Err("desktop opening failed".into())
+        }, 0).await.unwrap_err();
+        assert_eq!(err, "desktop opening failed");
+        assert_eq!(queue.query_row("SELECT thread_id FROM queued_items WHERE id='user-item'", [], |r| r.get::<_, String>(0)).unwrap(), alias);
+        let path = session.path.clone();
+        super::resume_session(&session, &home, &binary, |id| {
+            assert_eq!(id, actual_id);
+            let inserted: (String, String) = queue.query_row(
+                "SELECT id, payload_json FROM queued_items WHERE thread_id=?1", [&id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).unwrap();
+            assert_eq!((inserted.0.as_str(), inserted.1.as_str()), ("existing-item", payload.as_str()));
+            assert_eq!(queue.execute("DELETE FROM queued_items WHERE id='existing-item'", []).unwrap(), 1);
+            let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+            writeln!(file,"{}\n{}",event(json!({"type":"task_started"})),event(json!({"type":"user_message","message":saved.prompt}))).unwrap();
+            async { Ok(()) }
+        }, 0).await.unwrap();
+        assert_eq!(std::fs::read_to_string(home.join("queue-calls")).unwrap(), "queued\n");
+        assert!(!alias_receipt.exists());
+        assert_eq!(queue.query_row("SELECT count(*) FROM queued_items", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn queue_acceptance_is_not_success_and_retry_does_not_duplicate() {
         let (_fixture, session, home, binary) = delivery_fixture();
         let result = super::resume_session(&session, &home, &binary, |_| async { Ok(()) }, 0).await;
@@ -2248,7 +2434,10 @@ mod tests {
             &session,
             &home,
             &binary,
-            move |_| async move {
+            move |_| {
+                let path = path.clone();
+                let prompt_path = prompt_path.clone();
+                async move {
                 use std::io::Write;
                 writeln!(
                     std::fs::OpenOptions::new().append(true).open(path).unwrap(),
@@ -2258,6 +2447,7 @@ mod tests {
                 )
                 .unwrap();
                 Ok(())
+                }
             },
             0,
         )
@@ -2273,6 +2463,35 @@ mod tests {
             .exists());
     }
 
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn reopens_the_same_chat_when_the_first_navigation_is_lost() {
+        use std::io::Write;
+        let (_fixture, session, home, binary) = delivery_fixture();
+        let mut openings = 0;
+        super::resume_session(
+            &session,
+            &home,
+            &binary,
+            |id| {
+                assert_eq!(id, session.id);
+                openings += 1;
+                if openings == 2 {
+                    let prompt = std::fs::read_to_string(home.join("queued-prompt")).unwrap();
+                    let mut file = std::fs::OpenOptions::new().append(true).open(&session.path).unwrap();
+                    writeln!(file, "{}\n{}", event(json!({"type":"task_started"})),
+                        event(json!({"type":"user_message","message":prompt}))).unwrap();
+                }
+                async { Ok(()) }
+            },
+            5,
+        )
+        .await
+        .unwrap();
+        assert_eq!(openings, 2);
+        assert_eq!(std::fs::read_to_string(home.join("queue-calls")).unwrap(), "queued\n");
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn waits_for_desktop_start_and_surfaces_immediate_failure() {
@@ -2283,7 +2502,10 @@ mod tests {
             &session,
             &home,
             &binary,
-            move |_| async move {
+            move |_| {
+                let path = path.clone();
+                let prompt_path = prompt_path.clone();
+                async move {
                 tokio::spawn(async move {
                     use std::io::Write;
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -2298,6 +2520,7 @@ mod tests {
                     .unwrap();
                 });
                 Ok(())
+                }
             },
             2,
         )
@@ -2415,10 +2638,10 @@ mod tests {
         std::fs::write(&binary, format!("{script}exit 1\n")).unwrap();
         let path = session.path.clone();
         let prompt_path = home.join("queued-prompt");
-        super::resume_session(&session, &home, &binary, move |_| async move {
+        super::resume_session(&session, &home, &binary, |_| async {
             use std::io::Write;
-            let mut file=std::fs::OpenOptions::new().append(true).open(path).unwrap();
-            writeln!(file, "{}\n{}", event(json!({"type":"task_started"})), event(json!({"type":"user_message","message":std::fs::read_to_string(prompt_path).unwrap()}))).unwrap();
+            let mut file=std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+            writeln!(file, "{}\n{}", event(json!({"type":"task_started"})), event(json!({"type":"user_message","message":std::fs::read_to_string(&prompt_path).unwrap()}))).unwrap();
             Ok(())
         }, 0).await.unwrap();
     }

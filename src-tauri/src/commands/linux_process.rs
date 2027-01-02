@@ -105,6 +105,12 @@ fn classify(executable: &str, args: &[&str], tty: bool) -> Kind {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn find() -> io::Result<(Vec<u32>, usize)> {
+    let (active, background) = inventory()?;
+    Ok((active, background.len()))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn inventory() -> io::Result<(Vec<u32>, Vec<u32>)> {
     scan(
         Path::new("/proc"),
         std::process::id(),
@@ -119,9 +125,9 @@ pub(crate) fn owned_by_caller(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-fn scan(root: &Path, own_pid: u32, uid: u32) -> io::Result<(Vec<u32>, usize)> {
+fn scan(root: &Path, own_pid: u32, uid: u32) -> io::Result<(Vec<u32>, Vec<u32>)> {
     let mut active = Vec::new();
-    let mut background = 0;
+    let mut background = Vec::new();
     for entry in fs::read_dir(root)? {
         let entry = entry?;
         let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
@@ -152,11 +158,12 @@ fn scan(root: &Path, own_pid: u32, uid: u32) -> io::Result<(Vec<u32>, usize)> {
         let tty = fs::read_to_string(dir.join("stat")).is_ok_and(|stat| has_terminal(&stat));
         match classify(&executable, &args, tty) {
             Kind::Active => active.push(pid),
-            Kind::Background => background += 1,
+            Kind::Background => background.push(pid),
             Kind::Other => {}
         }
     }
     active.sort_unstable();
+    background.sort_unstable();
     Ok((active, background))
 }
 
@@ -270,8 +277,10 @@ mod tests {
             symlink("/usr/lib/chatgpt/ChatGPT", entry.join("exe")).unwrap();
             fs::write(entry.join("cmdline"), cmd).unwrap();
         }
-        assert_eq!(scan(&dir, 99, uid).unwrap(), (vec![19], 2));
-        assert_eq!(scan(&dir, 99, uid.wrapping_add(1)).unwrap(), (vec![], 0));
+        let (active, background) = scan(&dir, 99, uid).unwrap();
+        assert_eq!(active, vec![19]);
+        assert_eq!(background.len(), 2);
+        assert_eq!(scan(&dir, 99, uid.wrapping_add(1)).unwrap(), (vec![], vec![]));
         fs::remove_dir_all(&dir).unwrap();
         assert!(scan(&dir, 99, uid).is_err());
     }
